@@ -57,6 +57,9 @@ param apiMinReplicas int = 0
 @description('Cron expression for the nightly retraining job (UTC).')
 param pipelineCron string = '0 2 * * *'
 
+@description('GitHub repository (owner/name) allowed to sign in to the workload identity via OIDC.')
+param githubRepository string = 'FuturisticTechnologies/dynamic-resilient-grid'
+
 @description('Tags applied to every resource.')
 param tags object = {
   project: 'dynamic-resilient-grid'
