@@ -15,3 +15,15 @@ gated blue/green model releases, observability and licence-safe operation.
 | Nightly job | `cj-drg-pipeline` on the shared file share | `infra/azure/modules/containerapps.bicep` |
 | Models | Azure ML training, promotion gate, blue/green endpoint | `infra/aml`, `pipelines/`, `src/drg/mlops` |
 | Observability | Log Analytics and Application Insights | `infra/azure/modules/monitoring.bicep` |
+
+## Backlog map (part 1)
+
+| Ticket | Scope |
+|---|---|
+| DRG-166 | Keyless identity: OIDC federated credentials, managed identity roles, Key Vault references |
+| DRG-167 | CI on every PR: ruff, black, offline tests on Python 3.10 to 3.12, coverage |
+| DRG-168 | Licence guardrails: no raw smart-meter data in the repo or images |
+| DRG-169 | Build, scan and publish the three images with ACR Tasks |
+| DRG-170 | Container Apps deployment pipeline, with approval and smoke test |
+| DRG-171 | Nightly job `cj-drg-pipeline` with failure alerting |
+| DRG-172 | Weekly model retraining and the promotion gate |
