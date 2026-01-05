@@ -93,6 +93,17 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
   tags: tags
 }
 
+// CI/CD sign-in: GitHub environment jobs federate as this identity (no secrets)
+module githubOidc 'modules/federated.bicep' = {
+  name: 'github-oidc'
+  params: {
+    identityName: identity.name
+    subjects: [
+      'repo:${githubRepository}:environment:${environmentName}'
+    ]
+  }
+}
+
 // ---------------------------------------------------------------------------
 // data plane
 // ---------------------------------------------------------------------------
