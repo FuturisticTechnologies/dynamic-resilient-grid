@@ -464,6 +464,9 @@ def apply_scenario(
     ev_config = ev_config or EVConfig()
     frames: list[pd.DataFrame] = []
     n_ev_by_site: dict[str, int] = {}
+    household_peak = 0.0
+    if households_col not in df and "n_households" in df:
+        households_col = "n_households"  # older tables carry only the site size here
     for nid, sub in df.groupby("neighbourhood_id", observed=True, sort=True):
         sub = sub.sort_values("timestamp").copy()
         ts = pd.DatetimeIndex(sub["timestamp"])
@@ -551,14 +554,13 @@ def apply_scenario(
         "monte_carlo_runs": int(runs),
     }
     log.info(
-        "scenario EV=%.0f%% HP=%.0f%% -> peak +%.1f%%, energy +%.1f%%; EV %.1f kW charger: "
-        "ADMD %.2f kW, %.1f kWh/car/day (~%s miles/year)",
+        "scenario EV=%.0f%% HP=%.0f%% -> peak +%.1f%%, energy +%.1f%%, diversity gain %.1f pp; "
+        "EV %.1f kW charger: ADMD %.2f kW, %.1f kWh/car/day (~%s miles/year)",
         ev_adoption * 100,
         hp_adoption * 100,
         summary["peak_amplification_pct"],
-        summary["additive_peak_amplification_pct"],
-        summary["diversity_gain_pp"],
         summary["energy_growth_pct"],
+        summary["diversity_gain_pp"],
         summary["ev_charger_kw"],
         summary["ev_admd_kw"],
         summary["ev_kwh_per_car_per_day"],
