@@ -100,15 +100,28 @@ def ev_household_profiles(
     if day_idx.size == 0:
         return out
 
+    # Session energy follows the same lognormal as draw_ev_sessions, capped at
+    # the battery, and the session length in periods is energy / charger power
+    # (a faster charger gives a shorter session for the same energy).
+    from drg.simulation.electrification import ev_session_kwh
+
+    mean_kwh = ev_session_kwh(cfg)
+    if mean_kwh <= 0:
+        return out
+    sigma = np.sqrt(np.log1p(cfg.session_energy_cv**2))
+    mu = np.log(mean_kwh) - sigma**2 / 2.0
+    energy = np.minimum(rng.lognormal(mu, sigma, day_idx.size), cfg.battery_kwh)
+    energy_full_period = cfg.charger_kw * HOURS_PER_PERIOD
+    duration = energy / energy_full_period
+
     start = rng.uniform(cfg.window_start_hour * 2, cfg.window_end_hour * 2, day_idx.size)
-    duration = rng.uniform(cfg.min_duration_h * 2, cfg.max_duration_h * 2, day_idx.size)
     end = start + duration
     base = day_offset[day_idx] + np.floor(start).astype(np.int64)
     household = ev_idx[car_idx]
 
-    energy_full_period = cfg.charger_kw * HOURS_PER_PERIOD
     acc = np.zeros((n_slots, n_households), dtype=float)
-    for k in range(int(np.ceil(cfg.max_duration_h * 2)) + 2):
+    max_periods = int(np.ceil(duration.max())) + 2
+    for k in range(max_periods):
         slot = base + k
         lo = np.floor(start) + k
         overlap = np.clip(np.minimum(end, lo + 1) - np.maximum(start, lo), 0.0, 1.0)
