@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 import numpy as np
+import pandas as pd
 
 # Defaults used when the configuration does not set a value.
 DEFAULT_DISTRIBUTION: dict[str, float | int] = {
@@ -92,3 +93,65 @@ def run_configs(ev_config, hp_config, inputs: RunInputs):
     )
     hp = replace(hp_config, rated_kw=hp_config.rated_kw * inputs.hp_rated_scale)
     return ev, hp
+
+
+def run_scenario_distribution(
+    base,
+    thresholds,
+    scenario,
+    *,
+    master_seed: int,
+    n_runs: int = int(DEFAULT_DISTRIBUTION["n_runs"]),
+    value_col: str = "demand_kwh",
+    ev_config=None,
+    hp_config=None,
+    min_event_periods: int = 2,
+    arrival_shift_sd_h: float = DEFAULT_DISTRIBUTION["arrival_shift_sd_h"],
+    session_scale_sd: float = DEFAULT_DISTRIBUTION["session_scale_sd"],
+    hp_rated_scale_sd: float = DEFAULT_DISTRIBUTION["hp_rated_scale_sd"],
+) -> pd.DataFrame:
+    """Run one scenario ``n_runs`` times and return one row per run.
+
+    Each row carries the run's seed and drawn inputs, the peak amplification
+    and the stress frequency measured against the base thresholds.
+    """
+    from drg.analysis.sensitivity import _scenario_metrics
+    from drg.simulation.electrification import EVConfig, HeatPumpConfig, apply_scenario
+
+    ev_base = ev_config or EVConfig()
+    hp_base = hp_config or HeatPumpConfig()
+    inputs = draw_run_inputs(
+        master_seed,
+        n_runs,
+        arrival_shift_sd_h=arrival_shift_sd_h,
+        session_scale_sd=session_scale_sd,
+        hp_rated_scale_sd=hp_rated_scale_sd,
+    )
+    rows: list[dict] = []
+    for item in inputs:
+        ev_cfg, hp_cfg = run_configs(ev_base, hp_base, item)
+        result = apply_scenario(
+            base,
+            ev_adoption=scenario.ev_adoption,
+            hp_adoption=scenario.hp_adoption,
+            value_col=value_col,
+            ev_config=ev_cfg,
+            hp_config=hp_cfg,
+            seed=item.seed,
+            runs=1,
+            check_diversity=False,
+        )
+        metrics = _scenario_metrics(result.frame, thresholds, min_event_periods)
+        rows.append(
+            {
+                "scenario": scenario.name,
+                "run": item.run,
+                "seed": item.seed,
+                "arrival_shift_h": item.arrival_shift_h,
+                "session_scale": item.session_scale,
+                "hp_rated_scale": item.hp_rated_scale,
+                "peak_amplification_pct": float(result.summary["peak_amplification_pct"]),
+                "stress_frequency_pct": metrics["stress_frequency_pct"],
+            }
+        )
+    return pd.DataFrame(rows)
