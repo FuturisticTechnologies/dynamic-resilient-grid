@@ -54,3 +54,15 @@ Infrastructure and identity come first (DRG-166, DRG-174). CI and licence guards
 (DRG-167, DRG-168) gate everything after them. Images (DRG-169) precede the app
 and job deployments (DRG-170, DRG-171). Model release (DRG-172, DRG-173) depends
 on the storage and identity work. Operations (DRG-175 to DRG-180) come last.
+
+## Checking the work without Azure
+
+The offline suite runs on any machine with the project installed:
+
+```bash
+pip install -r requirements-dev.txt && pip install --no-deps -e .
+pytest tests -q
+```
+
+Workflow and Bicep contracts are covered by `tests/test_workflows.py` and
+`tests/test_infra.py`. They read the files only, so they need no subscription.
