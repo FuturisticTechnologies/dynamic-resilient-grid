@@ -40,3 +40,17 @@ gated blue/green model releases, observability and licence-safe operation.
 | DRG-178 | Secure execution path for the licensed extract |
 | DRG-179 | Offline mode: degradation when external APIs fail |
 | DRG-180 | Environment promotion (dev, test, prod) and the ops runbook |
+
+## Acceptance criteria status
+
+- AC-15 to AC-16, AC-01: demonstrated offline by CI (synthetic data).
+- AC-17 (weekly retraining with the gate) and AC-18 (live blue/green swap):
+  need the Azure subscription (DP-02) and a live endpoint. Not yet demonstrated.
+- AC-19 (seven unattended nightly runs): needs a running `cj-drg-pipeline`.
+
+## Ordering
+
+Infrastructure and identity come first (DRG-166, DRG-174). CI and licence guards
+(DRG-167, DRG-168) gate everything after them. Images (DRG-169) precede the app
+and job deployments (DRG-170, DRG-171). Model release (DRG-172, DRG-173) depends
+on the storage and identity work. Operations (DRG-175 to DRG-180) come last.
