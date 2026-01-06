@@ -166,6 +166,14 @@ def test_deployment_uses_oidc_not_stored_credentials(workflows):
         assert "creds:" not in blob, f"{name} must not use a stored service-principal secret"
 
 
+def test_azure_login_reads_ids_from_variables_not_secrets(workflows):
+    """Client, tenant and subscription ids are identifiers, not secrets (NFR-10)."""
+    for name in ("deploy-azure.yml", "model-deploy.yml"):
+        blob = yaml.safe_dump(workflows[name])
+        assert "secrets.AZURE_" not in blob, f"{name} still reads Azure ids from secrets"
+        assert "vars.AZURE_CLIENT_ID" in blob, f"{name} must read the client id from variables"
+
+
 def test_prod_deployment_can_require_approval(model_deploy):
     """`environment:` on the deploy job is what enables a protection rule."""
     assert "environment" in model_deploy["jobs"]["deploy"]
