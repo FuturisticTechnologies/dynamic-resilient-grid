@@ -155,3 +155,57 @@ def run_scenario_distribution(
             }
         )
     return pd.DataFrame(rows)
+
+
+# ===========================================================================
+# summary
+# ===========================================================================
+DISTRIBUTION_METRICS: tuple[str, ...] = ("peak_amplification_pct", "stress_frequency_pct")
+
+
+def summarise_distribution(
+    runs: pd.DataFrame,
+    metrics: tuple[str, ...] = DISTRIBUTION_METRICS,
+) -> pd.DataFrame:
+    """Median and 5th-95th percentile of each metric, per scenario."""
+    rows: list[dict] = []
+    for scenario, sub in runs.groupby("scenario", sort=False):
+        for metric in metrics:
+            values = sub[metric].dropna()
+            rows.append(
+                {
+                    "scenario": scenario,
+                    "metric": metric,
+                    "n_runs": int(values.size),
+                    "median": float(values.median()) if values.size else float("nan"),
+                    "p5": float(values.quantile(0.05)) if values.size else float("nan"),
+                    "p95": float(values.quantile(0.95)) if values.size else float("nan"),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def run_scenario_distributions(
+    base,
+    thresholds,
+    scenarios,
+    *,
+    master_seed: int,
+    n_runs: int = int(DEFAULT_DISTRIBUTION["n_runs"]),
+    **kwargs,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Every scenario across the same run seeds, returning ``(runs, summary)``.
+
+    Sharing the seeds across scenarios means each scenario sees the same draws,
+    so differences between rows reflect adoption, not sampling noise.
+    """
+    if not scenarios:
+        raise ValueError("no scenarios to run")
+    runs = pd.concat(
+        [
+            run_scenario_distribution(base, thresholds, sc, master_seed=master_seed, n_runs=n_runs, **kwargs)
+            for sc in scenarios
+        ],
+        ignore_index=True,
+    )
+    return runs, summarise_distribution(runs)
