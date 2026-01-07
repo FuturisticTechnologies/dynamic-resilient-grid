@@ -73,3 +73,10 @@ Workflow and Bicep contracts are covered by `tests/test_workflows.py` and
 - OIDC sign-in: `docs/runbooks/github-oidc.md`.
 - Required CI checks: `docs/runbooks/branch-protection.md`.
 - Storage key rotation: `docs/runbooks/storage-key-rotation.md`.
+
+## Open items
+
+- DP-02: Azure subscription, needed before AC-17, AC-18 and AC-19 can be shown.
+- Branch protection must be applied in GitHub settings (see the runbook).
+- Repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`
+  must be set before the first OIDC sign-in.
