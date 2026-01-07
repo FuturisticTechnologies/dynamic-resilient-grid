@@ -152,6 +152,13 @@ electrification:
     diversity_factor: 0.7
     adoption_levels: [0.0, 0.15, 0.3, 0.5, 0.7]
   monte_carlo_runs: 30
+  # Per-run spread of the scenario distribution (DRG-148). Each run draws its
+  # plug-in time shift (hours), session-length factor and heat-pump size factor
+  # from its own recorded seed; the number of runs is monte_carlo_runs above.
+  distribution:
+    arrival_shift_sd_h: 0.5
+    session_scale_sd: 0.15
+    hp_rated_scale_sd: 0.10
   # Named scenario ladder (DRG-81): the EV and heat-pump adoption levels
   # above are paired in ascending order, one name per pair.
   scenarios:
