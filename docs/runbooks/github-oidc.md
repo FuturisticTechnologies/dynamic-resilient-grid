@@ -9,7 +9,7 @@ anywhere: not in the repository, the workflows, or app settings (NFR-10).
   credential per GitHub subject on the `id-drg-<env>` identity.
 - `infra/azure/main.bicep` supplies two subjects:
   - `repo:<owner>/<repo>:environment:<env>` for jobs that declare an
-    `environment:` (deploy, promotion, prod approvals);
+    `environment:` (the deploy jobs, which carry the prod approval gate);
   - `repo:<owner>/<repo>:ref:refs/heads/main` for jobs with no environment
     (the weekly training and promotion gate).
 - The workflows request `id-token: write` and call `azure/login@v2`.
