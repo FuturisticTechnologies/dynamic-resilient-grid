@@ -66,3 +66,10 @@ pytest tests -q
 
 Workflow and Bicep contracts are covered by `tests/test_workflows.py` and
 `tests/test_infra.py`. They read the files only, so they need no subscription.
+
+## Operating notes
+
+- Deployment steps and troubleshooting: `docs/AZURE.md`.
+- OIDC sign-in: `docs/runbooks/github-oidc.md`.
+- Required CI checks: `docs/runbooks/branch-protection.md`.
+- Storage key rotation: `docs/runbooks/storage-key-rotation.md`.
