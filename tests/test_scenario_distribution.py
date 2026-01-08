@@ -68,3 +68,15 @@ def test_summary_percentiles_are_ordered(month):
 def test_unknown_setting_is_rejected():
     with pytest.raises(ValueError, match="unknown distribution setting"):
         distribution_settings({"session_sd": 0.1})
+
+
+def test_export_keeps_seeds_with_each_run(month, tmp_path):
+    from drg.analysis.scenario_distribution import write_distribution
+
+    base, thresholds = month
+    scenario = define_scenarios([0.6], [0.4], names=["high"])[0]
+    runs, summary = run_scenario_distributions(base, thresholds, [scenario], master_seed=4, n_runs=2)
+    paths = write_distribution(runs, summary, tmp_path)
+    saved = pd.read_csv(paths["runs"])
+    assert saved["seed"].tolist() == runs["seed"].tolist()
+    assert len(pd.read_csv(paths["summary"])) == len(summary)
