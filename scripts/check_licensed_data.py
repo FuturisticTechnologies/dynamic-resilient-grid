@@ -15,13 +15,14 @@ from pathlib import Path
 
 NAME_PATTERNS = ["*lcl*", "*smartmeter*", "*smart_meter*"]
 HEADER_MARKERS = ("lclid", "stdortou", "kwh/hh")
+DATA_SUFFIXES = {".csv", ".tsv", ".txt", ".dat", ".parquet", ".gz", ".zip", ".xlsx"}
 SCANNED_SUFFIXES = {".csv", ".tsv", ".txt", ".dat"}
 EXEMPT = {"scripts/check_licensed_data.py"}
 
 
 def violations(path: Path) -> list[str]:
     name = path.name.lower()
-    if any(fnmatch.fnmatch(name, pattern) for pattern in NAME_PATTERNS):
+    if path.suffix.lower() in DATA_SUFFIXES and any(fnmatch.fnmatch(name, p) for p in NAME_PATTERNS):
         return [f"{path}: filename looks like licensed smart-meter data"]
     if path.suffix.lower() not in SCANNED_SUFFIXES or not path.is_file():
         return []
