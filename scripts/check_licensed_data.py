@@ -14,6 +14,8 @@ import subprocess
 from pathlib import Path
 
 NAME_PATTERNS = ["*lcl*", "*smartmeter*", "*smart_meter*"]
+HEADER_MARKERS = ("lclid", "stdortou", "kwh/hh")
+SCANNED_SUFFIXES = {".csv", ".tsv", ".txt", ".dat"}
 EXEMPT = {"scripts/check_licensed_data.py"}
 
 
@@ -21,6 +23,11 @@ def violations(path: Path) -> list[str]:
     name = path.name.lower()
     if any(fnmatch.fnmatch(name, pattern) for pattern in NAME_PATTERNS):
         return [f"{path}: filename looks like licensed smart-meter data"]
+    if path.suffix.lower() not in SCANNED_SUFFIXES or not path.is_file():
+        return []
+    head = path.open("rb").read(4096).decode("utf-8", errors="ignore").lower()
+    if any(marker in head for marker in HEADER_MARKERS):
+        return [f"{path}: header matches the LCL extract layout"]
     return []
 
 
