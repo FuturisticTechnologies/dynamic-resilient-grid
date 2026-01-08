@@ -209,3 +209,18 @@ def run_scenario_distributions(
         ignore_index=True,
     )
     return runs, summarise_distribution(runs)
+
+
+def write_distribution(runs: pd.DataFrame, summary: pd.DataFrame, out_dir) -> dict[str, str]:
+    """Write the per-run table and the summary; each run row keeps its seed."""
+    from pathlib import Path
+
+    folder = Path(out_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {
+        "runs": folder / "scenario_distribution_runs.csv",
+        "summary": folder / "scenario_distribution_summary.csv",
+    }
+    runs.to_csv(paths["runs"], index=False)
+    summary.to_csv(paths["summary"], index=False)
+    return {name: str(path) for name, path in paths.items()}
