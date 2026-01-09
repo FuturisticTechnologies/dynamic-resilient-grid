@@ -159,6 +159,24 @@ electrification:
     arrival_shift_sd_h: 0.5
     session_scale_sd: 0.15
     hp_rated_scale_sd: 0.10
+  # UK planning ranges for the derived figures (DRG-149). Every scenario is
+  # checked against these on each run; a value outside its range is flagged as
+  # a warning beside the headline number, never changed. The sources name the
+  # reference to cite; confirm the current edition before the figures are
+  # published.
+  planning_ranges:
+    ev_admd_kw:
+      lower: 1.0
+      upper: 2.5
+      source: "ENA ADMD planning assumptions for domestic EV charging (confirm current edition)"
+    heat_pump_admd_kw:
+      lower: 0.5
+      upper: 2.0
+      source: "ENA ADMD planning assumptions for domestic heat pumps (confirm current edition)"
+    ev_kwh_per_car_per_day:
+      lower: 3.0
+      upper: 10.0
+      source: "DfT road traffic statistics: average UK car mileage at typical efficiency (confirm latest release)"
   # Named scenario ladder (DRG-81): the EV and heat-pump adoption levels
   # above are paired in ascending order, one name per pair.
   scenarios:
