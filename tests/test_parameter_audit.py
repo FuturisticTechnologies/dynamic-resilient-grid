@@ -113,3 +113,19 @@ def test_range_without_source_is_rejected():
 def test_unknown_figure_is_rejected():
     with pytest.raises(ValueError, match="unknown figure"):
         load_planning_ranges({"pv_admd_kw": {"lower": 1.0, "upper": 2.0, "source": "x"}})
+
+
+def test_missing_adoption_key_counts_as_not_adopted(ranges):
+    table = audit_figures({"ev_admd_kw": 4.0}, ranges)
+    assert _status(table, "ev_admd_kw") == NOT_APPLICABLE
+
+
+def test_none_value_is_not_applicable(ranges):
+    table = audit_figures({"ev_admd_kw": None, "ev_adoption": 0.4}, ranges)
+    assert _status(table, "ev_admd_kw") == NOT_APPLICABLE
+
+
+def test_empty_grid_gives_empty_audit(ranges):
+    table = audit_grid(pd.DataFrame(), ranges)
+    assert table.empty
+    assert list(table.columns)[0] == "label"
