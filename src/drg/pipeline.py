@@ -17,6 +17,13 @@ import numpy as np
 import pandas as pd
 
 from drg.analysis.eda import run_eda
+from drg.analysis.parameter_audit import (
+    NOT_APPLICABLE,
+    OUT_OF_RANGE,
+    audit_grid,
+    audit_warnings,
+    load_planning_ranges,
+)
 from drg.analysis.scenarios import define_scenarios, run_scenario_sweep, sweep_report
 from drg.analysis.sensitivity import (
     adoption_dominance,
@@ -255,6 +262,18 @@ def stage_scenarios(
     write_table(curves, cfg.paths.report_dir / "elasticity_curves.parquet")
 
     headline = summarise_amplification(grid)
+
+    # planning-range audit (DRG-149): flags values, never changes them
+    audit = audit_grid(grid, load_planning_ranges(ecfg.get("planning_ranges")))
+    write_table(audit, cfg.paths.report_dir / "parameter_audit.parquet")
+    flagged = audit[audit["status"] == OUT_OF_RANGE]
+    headline["parameter_audit"] = {
+        "n_checked": int((audit["status"] != NOT_APPLICABLE).sum()),
+        "n_out_of_range": int(len(flagged)),
+        "warnings": audit_warnings(audit),
+    }
+    for line in headline["parameter_audit"]["warnings"]:
+        log.warning("planning range: %s", line)
 
     # five named scenarios from base to high adoption, one row each (DRG-81)
     ladder = define_scenarios(
