@@ -96,6 +96,15 @@ jobs:
               --file "$file" . --only-show-errors
           done
 
+      - name: Check the images run as non-root (uid 10001)
+        run: |
+          az acr login --name "${{ steps.infra.outputs.registryName }}"
+          for image in drg-api drg-dashboard drg-pipeline; do
+            uid=$(docker run --rm --entrypoint id \
+              "${{ steps.infra.outputs.registry }}/$image:${{ steps.tag.outputs.value }}" -u)
+            [[ "$uid" == "10001" ]] || { echo "::error::$image runs as uid $uid"; exit 1; }
+          done
+
       - name: Roll out the new images
         run: |
           az deployment group create \
