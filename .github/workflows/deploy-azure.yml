@@ -91,6 +91,7 @@ jobs:
             az acr build \
               --registry "${{ steps.infra.outputs.registryName }}" \
               --image "$image:${{ steps.tag.outputs.value }}" \
+              --image "$image:v${{ steps.version.outputs.value }}" \
               --image "$image:latest" \
               --file "$file" . --only-show-errors
           done
