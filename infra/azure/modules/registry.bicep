@@ -23,6 +23,7 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   }
   properties: {
     adminUserEnabled: false            // managed-identity pull only
+    anonymousPullEnabled: false        // no unauthenticated pulls
     publicNetworkAccess: 'Enabled'
   }
 }
