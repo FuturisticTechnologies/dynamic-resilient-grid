@@ -14,6 +14,9 @@ var acrPull = subscriptionResourceId(
   '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 )
 
+@description('Days to keep untagged manifests. Retention needs the Premium SKU.')
+param retentionDays int = 30
+
 resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   name: registryName
   location: location
