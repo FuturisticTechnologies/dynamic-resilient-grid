@@ -96,6 +96,33 @@ jobs:
               --file "$file" . --only-show-errors
           done
 
+      - name: Scan drg-api for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-api:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
+      - name: Scan drg-dashboard for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-dashboard:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
+      - name: Scan drg-pipeline for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-pipeline:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
       - name: Check the images run as non-root (uid 10001)
         run: |
           az acr login --name "${{ steps.infra.outputs.registryName }}"
