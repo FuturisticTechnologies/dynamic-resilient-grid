@@ -100,6 +100,10 @@ class HeatPumpConfig:
     kw_per_degree: float = 0.085
     evening_peak_hours: tuple[float, float, float, float] = (6.0, 9.0, 16.0, 22.0)
     diversity_factor: float = 0.7
+    # COP the kW-per-degree calibration assumes, and the COP curve as
+    # (outdoor temperature C, COP) points. None means no temperature adjustment.
+    cop_reference: float = 3.0
+    cop_curve: tuple[tuple[float, float], ...] | None = None
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any]) -> "HeatPumpConfig":
@@ -107,6 +111,8 @@ class HeatPumpConfig:
         payload = {k: v for k, v in cfg.items() if k in fields}
         if "evening_peak_hours" in payload:
             payload["evening_peak_hours"] = tuple(payload["evening_peak_hours"])
+        if payload.get("cop_curve") is not None:
+            payload["cop_curve"] = tuple((float(t), float(c)) for t, c in payload["cop_curve"])
         return cls(**payload)
 
 
