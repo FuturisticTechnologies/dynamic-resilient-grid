@@ -262,6 +262,7 @@ def stage_scenarios(
     write_table(curves, cfg.paths.report_dir / "elasticity_curves.parquet")
 
     headline = summarise_amplification(grid)
+    headline["equipment_profile"] = cfg.equipment  # which equipment produced these results (DRG-150)
 
     # planning-range audit (DRG-149): flags values, never changes them
     audit = audit_grid(grid, load_planning_ranges(ecfg.get("planning_ranges")))
@@ -452,6 +453,7 @@ def run_all(
             "summary": stress.summary.to_dict(orient="records"),
         },
         "electrification": headline,
+        "equipment_profile": cfg.equipment,
         "explainability": explain,
     }
     path = cfg.paths.report_dir / "run_report.json"
