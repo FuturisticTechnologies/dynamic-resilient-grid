@@ -28,6 +28,7 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
     adminUserEnabled: false            // managed-identity pull only
     anonymousPullEnabled: false        // no unauthenticated pulls
     publicNetworkAccess: 'Enabled'
+    policies: sku == 'Premium' ? { retentionPolicy: { status: 'enabled', days: retentionDays } } : null
   }
 }
 
