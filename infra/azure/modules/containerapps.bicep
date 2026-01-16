@@ -236,6 +236,12 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
           ]
           probes: [
             {
+              type: 'Liveness'
+              httpGet: { path: '/_stcore/health', port: 8501 }
+              initialDelaySeconds: 30
+              periodSeconds: 30
+            }
+            {
               type: 'Readiness'
               httpGet: { path: '/_stcore/health', port: 8501 }
               initialDelaySeconds: 20
