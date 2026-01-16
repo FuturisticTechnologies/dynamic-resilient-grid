@@ -557,6 +557,11 @@ with tab_scenario:
     base_rate = 100.0 * flagged_hist[flagged_hist["timestamp"] >= cutoff]["is_stress"].mean()
     scen_rate = 100.0 * scen_flagged["is_stress"].mean()
 
+    equip = cfg.equipment
+    if equip:
+        st.caption(
+            f"Equipment profile: {equip['name']} · {equip['source']} · sha256 {equip['sha256'][:12]}"
+        )
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Peak amplification", f"{result.summary['peak_amplification_pct']:+.1f}%")
     c2.metric("Energy growth", f"{result.summary['energy_growth_pct']:+.1f}%")
