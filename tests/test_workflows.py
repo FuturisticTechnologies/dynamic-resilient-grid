@@ -179,6 +179,11 @@ def test_prod_deployment_can_require_approval(model_deploy):
     assert "environment" in model_deploy["jobs"]["deploy"]
 
 
+def test_ci_tests_every_supported_python_version(workflows):
+    matrix = workflows["ci.yml"]["jobs"]["quality"]["strategy"]["matrix"]["python-version"]
+    assert {"3.10", "3.11", "3.12"} <= set(matrix)
+
+
 def test_sample_request_is_committed_for_the_smoke_test():
     sample = ROOT / "infra" / "aml" / "sample-request.json"
     assert sample.exists(), "the smoke test invokes the endpoint with this file"
