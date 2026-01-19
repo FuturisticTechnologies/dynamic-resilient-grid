@@ -12,6 +12,7 @@ Under **Settings > Branches > Branch protection rule** for `main`, tick
 - `Lint, type-check and test (3.11)`
 - `Lint, type-check and test (3.12)`
 - `End-to-end pipeline smoke test`
+- `Build container images`
 
 The three test checks come from the matrix in `.github/workflows/ci.yml`. If the
 matrix changes, update this list in the same pull request.
