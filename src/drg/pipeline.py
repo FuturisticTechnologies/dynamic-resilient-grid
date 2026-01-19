@@ -33,6 +33,7 @@ from drg.analysis.sensitivity import (
     run_sensitivity_grid,
     summarise_amplification,
 )
+from drg.analysis.weather_response import WeatherResponseError, heat_pump_weather_response
 from drg.config import Config, load_config
 from drg.data.external_apis import build_carbon_intensity_series, build_temperature_series
 from drg.data.lcl_loader import build_neighbourhood_demand, read_quality_report
@@ -215,6 +216,28 @@ def _scenario_window(cfg: Config, demand: pd.DataFrame) -> pd.DataFrame:
     start = end - pd.Timedelta(days=int(cfg.get("models.test_size_days", 60)) * 6)
     window = demand[demand["timestamp"] >= start]
     return window if len(window) else demand
+
+
+def stage_heat_pump_weather(cfg: Config) -> dict[str, Any]:
+    """Cold-versus-mild heat-pump check on the observed weather record (DRG-151)."""
+    path = cfg.paths.weather
+    if not path.exists():
+        return {"status": "skipped", "reason": f"no observed weather file at {path}"}
+    weather = pd.read_parquet(path)
+    if "timestamp" not in weather.columns:
+        weather = weather.reset_index()
+    try:
+        result = heat_pump_weather_response(
+            weather,
+            HeatPumpConfig.from_config(cfg.electrification["heat_pump"]),
+            seed=cfg.seed,
+        )
+    except WeatherResponseError as exc:
+        return {"status": "skipped", "reason": str(exc)}
+    if not result["passed"]:
+        for failure in result["failures"]:
+            log.warning("heat-pump weather response: %s", failure)
+    return {"status": "ok", **result}
 
 
 def stage_scenarios(
@@ -419,6 +442,7 @@ def run_all(
     training = stage_train(cfg, features, train_lstm=not skip_lstm)
     stress = stage_stress(cfg, demand)
     grid, headline, _ = stage_scenarios(cfg, demand, stress.thresholds)
+    weather_response = stage_heat_pump_weather(cfg)
 
     explain: dict[str, Any] = {}
     if not skip_explain:
@@ -454,6 +478,7 @@ def run_all(
         },
         "electrification": headline,
         "equipment_profile": cfg.equipment,
+        "heat_pump_weather_response": weather_response,
         "explainability": explain,
     }
     path = cfg.paths.report_dir / "run_report.json"
