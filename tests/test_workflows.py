@@ -184,6 +184,12 @@ def test_ci_tests_every_supported_python_version(workflows):
     assert {"3.10", "3.11", "3.12"} <= set(matrix)
 
 
+def test_ci_runs_on_every_pull_request(workflows):
+    trigger = workflows["ci.yml"][ON_KEY]
+    assert "pull_request" in trigger, "ci.yml must run on pull requests"
+    assert not (trigger["pull_request"] or {}).get("branches"), "pull requests must not be filtered by branch"
+
+
 def test_sample_request_is_committed_for_the_smoke_test():
     sample = ROOT / "infra" / "aml" / "sample-request.json"
     assert sample.exists(), "the smoke test invokes the endpoint with this file"
