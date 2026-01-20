@@ -161,6 +161,21 @@ jobs:
             --query properties.outputs.dashboardUrl.value -o tsv)
           bash scripts/smoke_apps.sh "$API/health" "$DASH/_stcore/health"
 
+      - name: Roll back to the previous revision when the smoke test fails
+        if: ${{ failure() && steps.smoke.outcome == 'failure' }}
+        run: |
+          for app in "ca-${NAME_PREFIX}-${ENVIRONMENT_NAME}-api" "ca-${NAME_PREFIX}-${ENVIRONMENT_NAME}-dash"; do
+            PREV=$(az containerapp revision list -n "$app" -g "$AZURE_RESOURCE_GROUP" \
+              --query "sort_by([],&properties.createdTime)[-2].name" -o tsv 2>/dev/null || true)
+            if [[ -n "$PREV" && "$PREV" != "None" ]]; then
+              echo "Reactivating $PREV for $app"
+              az containerapp revision activate -n "$app" -g "$AZURE_RESOURCE_GROUP" \
+                --revision "$PREV" --only-show-errors \
+                || echo "::warning::could not reactivate $PREV for $app"
+            fi
+          done
+          exit 1
+
       - name: Summary
         if: always()
         run: |
