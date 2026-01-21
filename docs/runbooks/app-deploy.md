@@ -18,6 +18,9 @@ unhealthy, the job reactivates the previous revision of each app and fails.
 
 ## Manual rollback
 
+The apps run in single-revision mode, so only one revision takes traffic at a time.
+Reactivating an older revision is the rollback; it does not need a new image.
+
 ```bash
 az containerapp revision list -n ca-drg-prod-api -g rg-drg-prod -o table
 az containerapp revision activate -n ca-drg-prod-api -g rg-drg-prod --revision <name>
