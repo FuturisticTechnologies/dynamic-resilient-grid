@@ -12,8 +12,9 @@ The deploy job runs in the GitHub environment named after the target. Protect th
 ## Smoke test and rollback
 
 After the rollout, `scripts/smoke_apps.sh` polls `/health` on the API and
-`/_stcore/health` on the dashboard, with 20 attempts 15 seconds apart. If either
-stays unhealthy, the job reactivates the previous revision of each app and fails.
+`/_stcore/health` on the dashboard. The defaults are 20 attempts 15 seconds apart;
+override them with `SMOKE_ATTEMPTS` and `SMOKE_DELAY_SECONDS`. If either stays
+unhealthy, the job reactivates the previous revision of each app and fails.
 
 ## Manual rollback
 
