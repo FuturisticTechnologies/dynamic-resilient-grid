@@ -90,3 +90,37 @@ resource jobMissed 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
     }
   }
 }
+
+// a run that has been going for over an hour without completing
+resource jobOverrun 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-${jobName}-overrun'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Nightly DRG job over 1 hour'
+    severity: 2
+    enabled: true
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT2H'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppSystemLogs_CL | where TimeGenerated > ago(2h) | where ContainerJobName_s == "${jobName}" | where Reason_s in ("JobStarted", "JobCompleted") | summarize Started = max(iff(Reason_s == "JobStarted", TimeGenerated, datetime(null))), Completed = max(iff(Reason_s == "JobCompleted", TimeGenerated, datetime(null))) | where isnotnull(Started) and isnull(Completed) and Started < ago(1h)'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroup.id]
+    }
+  }
+}
+
+output actionGroupId string = actionGroup.id
