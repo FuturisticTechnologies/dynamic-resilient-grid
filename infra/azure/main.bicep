@@ -171,6 +171,20 @@ module apps 'modules/containerapps.bicep' = {
 }
 
 // ---------------------------------------------------------------------------
+// nightly job alerts: failure, missed run, overrun (DRG-171)
+// ---------------------------------------------------------------------------
+module jobAlerts 'modules/job-alerts.bicep' = {
+  name: 'job-alerts'
+  params: {
+    location: location
+    tags: tags
+    jobName: apps.outputs.pipelineJobName
+    workspaceId: monitoring.outputs.workspaceId
+    alertEmail: alertEmail
+  }
+}
+
+// ---------------------------------------------------------------------------
 // managed training (optional)
 // ---------------------------------------------------------------------------
 module aml 'modules/machinelearning.bicep' = if (deployMachineLearning) {
