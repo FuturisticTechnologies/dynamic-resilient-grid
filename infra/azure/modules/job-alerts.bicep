@@ -26,3 +26,35 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
         ]
   }
 }
+
+// a run that ends in failure
+resource jobFailed 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-${jobName}-failed'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Nightly DRG job failed'
+    severity: 1
+    enabled: true
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT30M'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppSystemLogs_CL | where ContainerJobName_s == "${jobName}" | where Reason_s has_any ("JobFailed", "ContainerTerminated")'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroup.id]
+    }
+  }
+}
