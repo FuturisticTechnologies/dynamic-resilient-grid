@@ -43,6 +43,7 @@ from drg.analysis.parameter_audit import (  # noqa: E402
     audit_warnings,
     load_planning_ranges,
 )
+from drg.analysis.studio import adoption_levels, studio_readout  # noqa: E402
 from drg.config import load_config  # noqa: E402
 from drg.dashboard.theme import (  # noqa: E402
     INK_MUTED,
@@ -559,9 +560,7 @@ with tab_scenario:
 
     equip = cfg.equipment
     if equip:
-        st.caption(
-            f"Equipment profile: {equip['name']} · {equip['source']} · sha256 {equip['sha256'][:12]}"
-        )
+        st.caption(f"Equipment profile: {equip['name']} · {equip['source']} · sha256 {equip['sha256'][:12]}")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Peak amplification", f"{result.summary['peak_amplification_pct']:+.1f}%")
     c2.metric("Energy growth", f"{result.summary['energy_growth_pct']:+.1f}%")
@@ -672,6 +671,45 @@ with tab_sens:
     if grid is None:
         st.info("Run `python -m drg.cli scenarios` to build the sensitivity grid.")
     else:
+        # scenario studio (DRG-152): sliders snap to grid levels, results are looked up
+        st.markdown("#### Scenario studio")
+        st.caption("Sliders snap to the grid levels and read from the precomputed sensitivity grid.")
+        levels_ev = adoption_levels(grid, "ev_adoption")
+        levels_hp = adoption_levels(grid, "hp_adoption")
+        s1, s2 = st.columns(2)
+        studio_ev = s1.select_slider(
+            "EV adoption", options=levels_ev, value=levels_ev[-1], format_func=lambda v: f"{v:.0%}"
+        )
+        studio_hp = s2.select_slider(
+            "Heat-pump adoption", options=levels_hp, value=levels_hp[-1], format_func=lambda v: f"{v:.0%}"
+        )
+        readout = studio_readout(
+            grid,
+            studio_ev,
+            studio_hp,
+            ranges=load_planning_ranges(cfg.electrification.get("planning_ranges")),
+        )
+        m = readout["metrics"]
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric(
+            "Peak amplification",
+            f"{m['peak_amplification_pct']['value']:+.1f}%",
+            f"{m['peak_amplification_pct']['change']:+.1f} pp vs base",
+        )
+        k2.metric(
+            "Stress frequency",
+            f"{m['stress_frequency_pct']['value']:.2f}%",
+            f"{m['stress_frequency_pct']['change']:+.2f} pp vs base",
+        )
+        k3.metric("Stress escalation", f"{m['stress_escalation_x']['value']:.2f}×")
+        k4.metric(
+            "Mean event",
+            f"{m['mean_event_hours']['value']:.1f} h",
+            f"{m['mean_event_hours']['change']:+.1f} h vs base",
+        )
+        for message in audit_warnings(readout["audit"]):
+            st.warning(f"Outside planning range: {message}")
+
         pivot = grid.pivot_table(index="hp_adoption", columns="ev_adoption", values="peak_amplification_pct")
         fig = go.Figure(
             go.Heatmap(
