@@ -58,3 +58,35 @@ resource jobFailed 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
     }
   }
 }
+
+// no run has started for more than 25 hours (the job is daily at 02:00 UTC)
+resource jobMissed 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-${jobName}-missed'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Nightly DRG job missed its run'
+    severity: 1
+    enabled: true
+    evaluationFrequency: 'PT1H'
+    windowSize: 'PT1H'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppSystemLogs_CL | where TimeGenerated > ago(3d) | where ContainerJobName_s == "${jobName}" | where Reason_s == "JobStarted" | summarize LastStart = max(TimeGenerated) | where isnull(LastStart) or LastStart < ago(25h)'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroup.id]
+    }
+  }
+}
