@@ -9,7 +9,7 @@ read the run report and models it writes.
 | Alert | Fires when | Severity |
 |---|---|---|
 | `alert-<job>-failed` | a run reports `JobFailed` or the container terminates | 1 |
-| `alert-<job>-missed` | no run has started for 25 hours | 1 |
+| `alert-<job>-missed` | no run has started for 25 hours (checked hourly) | 1 |
 | `alert-<job>-overrun` | a run has been going for more than 1 hour | 2 |
 
 Alerts go to the email in the `alertEmail` parameter. An empty value creates the
