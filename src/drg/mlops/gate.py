@@ -325,7 +325,11 @@ def evaluate_gate(
             )
 
         cand_rec, inc_rec = recall, _get(incumbent, "stress_recall")
-        if cand_rec is not None and inc_rec is not None:
+        if cand_rec is None or inc_rec is None:
+            checks.append(
+                Check("Stress recall vs incumbent", False, "stress recall missing on candidate or incumbent")
+            )
+        else:
             drop_pp = 100.0 * (inc_rec - cand_rec)
             checks.append(
                 Check(
