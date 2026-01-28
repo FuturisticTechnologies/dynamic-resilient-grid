@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from drg.config import load_config
 from drg.mlops.gate import (
     GateThresholds,
     evaluate_gate,
@@ -131,6 +132,14 @@ def test_recall_collapse_blocks_even_when_rmse_improves():
     decision = evaluate_gate(candidate, {"rmse": 1.00, "stress_recall": 0.92})
     assert not decision.promote
     assert any(c.name == "Stress recall vs incumbent" for c in decision.failures)
+
+
+def test_configured_thresholds_match_the_release_criteria():
+    th = GateThresholds.from_dict(load_config().get("mlops.promotion_gate"))
+    assert th.min_r2 == 0.90
+    assert th.min_stress_recall == 0.70
+    assert th.max_rmse_regression_pct == 2.0
+    assert th.max_recall_regression_pp == 5.0
 
 
 def test_thresholds_are_configurable():
