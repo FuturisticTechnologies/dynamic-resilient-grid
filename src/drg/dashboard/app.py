@@ -72,6 +72,7 @@ from drg.stress.detection import (  # noqa: E402
     stress_events,
     stress_summary,
 )
+from drg.stress.severity import ALERT_FORECAST, ALERT_LABELS, SeverityBands, classify_severity  # noqa: E402
 
 st.set_page_config(
     page_title="Dynamic Resilient Grid",
@@ -302,13 +303,21 @@ def _render_replay_view(session: ReplaySession) -> None:
         f"{latest.timestamp:%a %d %b %Y}",
         delta_color="off",
     )
+    # named state from the configured bands (DRG-153); headroom is to the P95 threshold
+    bands = SeverityBands.from_config(cfg.stress.get("severity"))
+    state = classify_severity(pd.Series([latest.actual_kwh]), latest.threshold_kwh, bands).iloc[0]
     c2.markdown("**Stress state**")
-    c2.markdown(severity_badge(str(latest.severity)), unsafe_allow_html=True)
-    c3.metric("Measured", f"{latest.actual_kwh:,.1f} kWh", f"{latest.headroom_pct:.1f}% headroom")
+    c2.markdown(severity_badge(str(state)), unsafe_allow_html=True)
+    c3.metric(
+        "Measured",
+        f"{latest.actual_kwh:,.1f} kWh",
+        f"{latest.headroom_kwh:+,.1f} kWh to P95 ({latest.headroom_pct:.1f}%)",
+    )
+    forecast_label = ALERT_LABELS[ALERT_FORECAST] if latest.forecast_is_stress else "forecast below threshold"
     c4.metric(
         f"Forecast {pd.Timestamp(latest.forecast_timestamp):%H:%M}",
         f"{latest.forecast_next_kwh:,.1f} kWh",
-        "breaches threshold" if latest.forecast_is_stress else "below threshold",
+        forecast_label,
         delta_color="inverse" if latest.forecast_is_stress else "off",
     )
     unacked = len(session.alarms.unacknowledged())
