@@ -10,7 +10,8 @@ A model that cannot forecast (low R2, high MAPE) or that misses stress periods
 **Relative gates** - a comparison against the model currently in production.
 A candidate is allowed to be marginally worse on RMSE (``max_rmse_regression_pct``)
 so that ordinary retraining noise does not block a refresh, but a real
-regression stops the deployment.
+regression stops the deployment. A metric missing on either side fails its
+comparison; it never passes by default.
 
 Stress *recall* is deliberately gated harder than precision: for a network
 planner a missed stress period is a missed reinforcement signal, while a false
