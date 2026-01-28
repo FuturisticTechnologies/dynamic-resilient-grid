@@ -91,6 +91,11 @@ def test_missing_incumbent_recall_blocks_the_relative_check():
     assert any(c.name == "Stress recall vs incumbent" and not c.passed for c in decision.checks)
 
 
+def test_missing_candidate_rmse_blocks_when_an_incumbent_exists():
+    decision = evaluate_gate(_candidate(rmse=None), dict(GOOD))
+    assert not decision.promote
+
+
 def test_synthetic_provenance_warns_but_does_not_block():
     decision = evaluate_gate(_candidate(data_source="synthetic"))
     assert decision.promote, "provenance is advisory so demo pipelines still run"
