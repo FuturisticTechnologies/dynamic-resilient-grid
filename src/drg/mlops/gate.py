@@ -315,7 +315,8 @@ def evaluate_gate(
                 Check(
                     "RMSE vs incumbent",
                     False,
-                    f"candidate {_fmt(cand_rmse)}, incumbent {_fmt(inc_rmse)} (both must be present and > 0)",
+                    f"candidate {_fmt(cand_rmse)}, incumbent {_fmt(inc_rmse)} "
+                    "(both must be present and > 0)",
                 )
             )
         else:
@@ -332,7 +333,11 @@ def evaluate_gate(
         cand_rec, inc_rec = recall, _get(incumbent, "stress_recall")
         if cand_rec is None or inc_rec is None:
             checks.append(
-                Check("Stress recall vs incumbent", False, "stress recall missing on candidate or incumbent")
+                Check(
+                    "Stress recall vs incumbent",
+                    False,
+                    "stress recall missing on candidate or incumbent",
+                )
             )
         else:
             drop_pp = 100.0 * (inc_rec - cand_rec)
