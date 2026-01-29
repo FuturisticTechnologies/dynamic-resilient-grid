@@ -312,7 +312,11 @@ def evaluate_gate(
         cand_rmse, inc_rmse = _get(candidate, "rmse"), _get(incumbent, "rmse")
         if cand_rmse is None or inc_rmse is None or inc_rmse <= 0:
             checks.append(
-                Check("RMSE vs incumbent", False, "RMSE missing or not positive on candidate or incumbent")
+                Check(
+                    "RMSE vs incumbent",
+                    False,
+                    f"candidate {_fmt(cand_rmse)}, incumbent {_fmt(inc_rmse)} (both must be present and > 0)",
+                )
             )
         else:
             change = 100.0 * (cand_rmse / inc_rmse - 1.0)
