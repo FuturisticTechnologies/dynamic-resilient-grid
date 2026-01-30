@@ -33,3 +33,29 @@ def _require_columns(demand: pd.DataFrame) -> None:
     missing = [c for c in REQUIRED if c not in demand.columns]
     if missing:
         raise ValueError(f"demand table is missing {missing}")
+
+
+def expected_grid(demand: pd.DataFrame) -> pd.DataFrame:
+    """One row per neighbourhood and half-hour between its first and last reading.
+
+    Half-hours that are absent from ``demand`` appear with ``row_present`` False
+    and no reporting households.
+    """
+    _require_columns(demand)
+    parts = []
+    for nid, part in demand.groupby("neighbourhood_id", sort=True):
+        part = part.set_index(pd.to_datetime(part["timestamp"])).sort_index()
+        grid = pd.date_range(part.index.min(), part.index.max(), freq="30min")
+        found = part.reindex(grid)
+        parts.append(
+            pd.DataFrame(
+                {
+                    "timestamp": grid,
+                    "neighbourhood_id": nid,
+                    "registered": int(part["n_households_registered"].max()),
+                    "reporting": found["n_households_reporting"].fillna(0).astype(int).to_numpy(),
+                    "row_present": found["n_households_reporting"].notna().to_numpy(),
+                }
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
