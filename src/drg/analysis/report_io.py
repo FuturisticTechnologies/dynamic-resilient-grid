@@ -19,3 +19,11 @@ def data_period(frame: pd.DataFrame, timestamp_col: str = "timestamp") -> dict[s
     if stamps.empty:
         raise ValueError("cannot date an empty table")
     return {"start": stamps.min().date().isoformat(), "end": stamps.max().date().isoformat()}
+
+
+def write_report_table(table: pd.DataFrame, report_dir: str | Path, name: str) -> Path:
+    """Write ``table`` as ``<name>.csv`` under ``report_dir`` and return the path."""
+    path = Path(report_dir) / f"{name}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_csv(path, index=False)
+    return path
