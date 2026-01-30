@@ -59,3 +59,14 @@ def expected_grid(demand: pd.DataFrame) -> pd.DataFrame:
             )
         )
     return pd.concat(parts, ignore_index=True)
+
+
+def classify_half_hours(grid: pd.DataFrame) -> pd.DataFrame:
+    """Add a ``status`` column using the classes in ``STATUSES``."""
+    conditions = [
+        ~grid["row_present"],
+        grid["reporting"] <= 0,
+        grid["reporting"] < grid["registered"],
+    ]
+    status = np.select(conditions, ["missing_row", "no_readings", "partial"], default="complete")
+    return grid.assign(status=status)
