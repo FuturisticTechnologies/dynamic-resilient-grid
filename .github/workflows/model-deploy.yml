@@ -388,9 +388,14 @@ jobs:
           NEW=${{ steps.slot.outputs.new }}
           echo "::error::Deployment failed - rolling back to '${LIVE:-none}'"
           if [[ -n "$LIVE" ]]; then
-            az ml online-endpoint update -n "$ENDPOINT_NAME" \
-              --traffic "$LIVE=100 $NEW=0" \
-              -g "$AZURE_RESOURCE_GROUP" -w "$WS" --only-show-errors
+            # Restore traffic before removing anything. If that fails, keep the new
+            # slot: deleting it while it still takes traffic leaves no serving slot.
+            if ! az ml online-endpoint update -n "$ENDPOINT_NAME" \
+                   --traffic "$LIVE=100 $NEW=0" \
+                   -g "$AZURE_RESOURCE_GROUP" -w "$WS" --only-show-errors; then
+              echo "::error::Could not restore traffic to $LIVE; keeping $NEW for manual recovery"
+              exit 1
+            fi
           fi
           az ml online-deployment delete -n "$NEW" \
             --endpoint-name "$ENDPOINT_NAME" \
