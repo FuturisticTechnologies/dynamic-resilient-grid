@@ -382,7 +382,7 @@ jobs:
       - name: Roll back
         if: failure() && steps.slot.outputs.new != ''
         run: |
-          set +e
+          set -uo pipefail
           WS="mlw-${NAME_PREFIX}-${ENVIRONMENT_NAME}"
           LIVE=${{ steps.slot.outputs.live }}
           NEW=${{ steps.slot.outputs.new }}
