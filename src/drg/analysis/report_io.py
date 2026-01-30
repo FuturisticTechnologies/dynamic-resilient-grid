@@ -27,3 +27,22 @@ def write_report_table(table: pd.DataFrame, report_dir: str | Path, name: str) -
     path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(path, index=False)
     return path
+
+
+def _plain(value: Any) -> Any:
+    """JSON fallback for numpy scalars and timestamps."""
+    if hasattr(value, "item"):
+        return value.item()
+    return str(value)
+
+
+def update_run_report(
+    report_path: str | Path, section: str, payload: dict[str, Any], period: dict[str, str]
+) -> Path:
+    """Add or replace ``section`` in the run report, stamped with the date of the data."""
+    path = Path(report_path)
+    report = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    report[section] = {"data_period": period, **payload}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=2, default=_plain), encoding="utf-8")
+    return path
