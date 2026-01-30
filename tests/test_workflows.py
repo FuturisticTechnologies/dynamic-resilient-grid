@@ -143,6 +143,13 @@ def test_rollback_step_exists_and_triggers_on_failure(model_deploy):
     assert "online-deployment delete" in rollback["run"], "rollback must remove the bad slot"
 
 
+def test_rollback_restores_traffic_before_deleting_the_new_slot(model_deploy):
+    steps = model_deploy["jobs"]["deploy"]["steps"]
+    run = next(s for s in steps if "Roll back" in s.get("name", ""))["run"]
+    assert run.index("online-endpoint update") < run.index("online-deployment delete")
+    assert "exit 1" in run, "a failed traffic restore must stop before the new slot is deleted"
+
+
 def test_old_deployment_is_only_retired_on_success(model_deploy):
     steps = model_deploy["jobs"]["deploy"]["steps"]
     retire = next(s for s in steps if "Retire the previous" in s.get("name", ""))
