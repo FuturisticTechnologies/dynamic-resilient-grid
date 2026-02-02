@@ -125,3 +125,25 @@ def completeness_tables(demand: pd.DataFrame, minimum: float = AGREED_COVERAGE) 
         "by_month": flag_below_agreed(gaps_by_month(classified), minimum),
         "by_half_hour": coverage_by_half_hour(classified),
     }
+
+
+def write_completeness_report(
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    minimum: float = AGREED_COVERAGE,
+) -> dict[str, Any]:
+    """Write the tables as CSV and add a summary to ``run_report.json`` with the data date."""
+    tables = completeness_tables(demand, minimum)
+    for name in ("by_neighbourhood", "by_month", "by_half_hour"):
+        write_report_table(tables[name], report_dir, f"data_completeness_{name}")
+    by_nid = tables["by_neighbourhood"].set_index("neighbourhood_id")
+    summary = {
+        "agreed_coverage": minimum,
+        "share_complete": by_nid["share_complete"].round(4).to_dict(),
+        "below_agreed": by_nid.index[by_nid["below_agreed"]].astype(str).tolist(),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "data_completeness", summary, tables["period"])
+    return {**tables, "summary": summary}
