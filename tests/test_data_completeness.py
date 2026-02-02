@@ -1,0 +1,41 @@
+"""Smart-meter data completeness (DRG-216)."""
+
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+import pytest
+
+from drg.analysis.data_completeness import (
+    classify_half_hours,
+    completeness_tables,
+    coverage_by_half_hour,
+    coverage_by_neighbourhood,
+    expected_grid,
+    flag_below_agreed,
+    gaps_by_month,
+    write_completeness_report,
+)
+
+
+def _demand() -> pd.DataFrame:
+    """N01: two days with 1 partial, 1 empty and 6 absent half-hours. N02: complete."""
+    stamps = pd.date_range("2013-03-01", periods=96, freq="30min")
+    rows = []
+    for nid in ("N01", "N02"):
+        for ts in stamps:
+            rows.append(
+                {
+                    "timestamp": ts,
+                    "neighbourhood_id": nid,
+                    "n_households_registered": 10,
+                    "n_households_reporting": 10,
+                }
+            )
+    frame = pd.DataFrame(rows)
+    n01 = frame["neighbourhood_id"] == "N01"
+    frame.loc[n01 & (frame["timestamp"] == stamps[5]), "n_households_reporting"] = 7
+    frame.loc[n01 & (frame["timestamp"] == stamps[6]), "n_households_reporting"] = 0
+    dropped = [stamps[10], *stamps[20:25]]
+    return frame[~(n01 & frame["timestamp"].isin(dropped))].reset_index(drop=True)
