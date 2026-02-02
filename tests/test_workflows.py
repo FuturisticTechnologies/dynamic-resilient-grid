@@ -143,6 +143,12 @@ def test_rollback_step_exists_and_triggers_on_failure(model_deploy):
     assert "online-deployment delete" in rollback["run"], "rollback must remove the bad slot"
 
 
+def test_no_deploy_step_is_allowed_to_fail_silently(model_deploy):
+    steps = model_deploy["jobs"]["deploy"]["steps"]
+    masked = [s.get("name", "") for s in steps if s.get("continue-on-error")]
+    assert not masked, f"steps must not be masked, or rollback may not trigger: {masked}"
+
+
 def test_rollback_restores_traffic_before_deleting_the_new_slot(model_deploy):
     steps = model_deploy["jobs"]["deploy"]["steps"]
     run = next(s for s in steps if "Roll back" in s.get("name", ""))["run"]
