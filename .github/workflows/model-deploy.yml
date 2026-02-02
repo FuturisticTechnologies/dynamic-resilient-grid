@@ -8,8 +8,9 @@ name: Model train, gate and deploy
 #
 # Nothing reaches production traffic without clearing the gate in
 # src/drg/mlops/gate.py and passing a live scoring smoke test. Any failure
-# after the new slot is created rolls back by deleting it and leaving the
-# incumbent on 100% of traffic.
+# after the new slot is created rolls back: traffic goes back to the incumbent
+# first, then the new slot is deleted. If traffic cannot be restored, the new
+# slot is kept and the job fails so someone can recover it by hand.
 # ---------------------------------------------------------------------------
 
 on:
