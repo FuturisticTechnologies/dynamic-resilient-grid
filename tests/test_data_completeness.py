@@ -53,3 +53,17 @@ def test_status_classes_are_assigned():
     assert counts["no_readings"] == 1
     assert counts["missing_row"] == 6
     assert counts["complete"] == 96 + 88
+
+
+def test_share_complete_by_neighbourhood():
+    classified = classify_half_hours(expected_grid(_demand()))
+    table = coverage_by_neighbourhood(classified).set_index("neighbourhood_id")
+    assert table.loc["N01", "share_complete"] == pytest.approx(88 / 96)
+    assert table.loc["N02", "share_complete"] == 1.0
+    assert table.loc["N01", "periods"] == 96
+
+
+def test_gaps_by_month_place_the_gap_in_time():
+    monthly = gaps_by_month(classify_half_hours(expected_grid(_demand())))
+    assert monthly["month"].unique().tolist() == ["2013-03"]
+    assert monthly.set_index("neighbourhood_id").loc["N01", "missing_row"] == 6
