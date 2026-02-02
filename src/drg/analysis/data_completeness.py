@@ -70,3 +70,16 @@ def classify_half_hours(grid: pd.DataFrame) -> pd.DataFrame:
     ]
     status = np.select(conditions, ["missing_row", "no_readings", "partial"], default="complete")
     return grid.assign(status=status)
+
+
+def coverage_by_neighbourhood(classified: pd.DataFrame) -> pd.DataFrame:
+    """Counts of each status and the share of complete half-hours per neighbourhood."""
+    counts = (
+        classified.groupby(["neighbourhood_id", "status"])
+        .size()
+        .unstack(fill_value=0)
+        .reindex(columns=list(STATUSES), fill_value=0)
+    )
+    counts["periods"] = counts.sum(axis=1)
+    counts["share_complete"] = counts["complete"] / counts["periods"]
+    return counts.reset_index()
