@@ -114,3 +114,14 @@ def flag_below_agreed(table: pd.DataFrame, minimum: float = AGREED_COVERAGE) -> 
     if not 0.0 < minimum <= 1.0:
         raise ValueError("the agreed coverage level must be in (0, 1]")
     return table.assign(agreed_minimum=minimum, below_agreed=table["share_complete"] < minimum)
+
+
+def completeness_tables(demand: pd.DataFrame, minimum: float = AGREED_COVERAGE) -> dict[str, Any]:
+    """All completeness tables plus the period of data they describe."""
+    classified = classify_half_hours(expected_grid(demand))
+    return {
+        "period": data_period(classified),
+        "by_neighbourhood": flag_below_agreed(coverage_by_neighbourhood(classified), minimum),
+        "by_month": flag_below_agreed(gaps_by_month(classified), minimum),
+        "by_half_hour": coverage_by_half_hour(classified),
+    }
