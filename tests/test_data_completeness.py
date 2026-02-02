@@ -39,3 +39,17 @@ def _demand() -> pd.DataFrame:
     frame.loc[n01 & (frame["timestamp"] == stamps[6]), "n_households_reporting"] = 0
     dropped = [stamps[10], *stamps[20:25]]
     return frame[~(n01 & frame["timestamp"].isin(dropped))].reset_index(drop=True)
+
+
+def test_grid_restores_the_absent_half_hours():
+    grid = expected_grid(_demand())
+    assert len(grid) == 2 * 96
+    assert int((~grid["row_present"]).sum()) == 6
+
+
+def test_status_classes_are_assigned():
+    counts = classify_half_hours(expected_grid(_demand()))["status"].value_counts()
+    assert counts["partial"] == 1
+    assert counts["no_readings"] == 1
+    assert counts["missing_row"] == 6
+    assert counts["complete"] == 96 + 88
