@@ -83,3 +83,17 @@ def coverage_by_neighbourhood(classified: pd.DataFrame) -> pd.DataFrame:
     counts["periods"] = counts.sum(axis=1)
     counts["share_complete"] = counts["complete"] / counts["periods"]
     return counts.reset_index()
+
+
+def gaps_by_month(classified: pd.DataFrame) -> pd.DataFrame:
+    """The same counts for each calendar month, so a gap can be placed in time."""
+    month = classified["timestamp"].dt.to_period("M").astype(str)
+    counts = (
+        classified.groupby(["neighbourhood_id", month.rename("month"), "status"])
+        .size()
+        .unstack(fill_value=0)
+        .reindex(columns=list(STATUSES), fill_value=0)
+    )
+    counts["periods"] = counts.sum(axis=1)
+    counts["share_complete"] = counts["complete"] / counts["periods"]
+    return counts.reset_index()
