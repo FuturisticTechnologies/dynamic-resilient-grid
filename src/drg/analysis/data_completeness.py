@@ -97,3 +97,13 @@ def gaps_by_month(classified: pd.DataFrame) -> pd.DataFrame:
     counts["periods"] = counts.sum(axis=1)
     counts["share_complete"] = counts["complete"] / counts["periods"]
     return counts.reset_index()
+
+
+def coverage_by_half_hour(classified: pd.DataFrame) -> pd.DataFrame:
+    """Share of complete half-hours for each of the 48 slots of the day."""
+    stamps = classified["timestamp"]
+    slot = (stamps.dt.hour * 2 + stamps.dt.minute // 30).rename("half_hour")
+    complete = (classified["status"] == "complete").rename("complete")
+    table = complete.groupby([classified["neighbourhood_id"], slot]).agg(periods="size", complete="sum")
+    table["share_complete"] = table["complete"] / table["periods"]
+    return table.reset_index()
