@@ -149,6 +149,14 @@ def test_no_deploy_step_is_allowed_to_fail_silently(model_deploy):
     assert not masked, f"steps must not be masked, or rollback may not trigger: {masked}"
 
 
+def test_live_verification_runs_after_the_shift_and_before_retirement(model_deploy):
+    names = [s.get("name", "") for s in model_deploy["jobs"]["deploy"]["steps"]]
+    shift = next(i for i, n in enumerate(names) if "Shift 100%" in n)
+    verify = next(i for i, n in enumerate(names) if "Verify through the live endpoint" in n)
+    retire = next(i for i, n in enumerate(names) if "Retire the previous" in n)
+    assert shift < verify < retire
+
+
 def test_rollback_restores_traffic_before_deleting_the_new_slot(model_deploy):
     steps = model_deploy["jobs"]["deploy"]["steps"]
     run = next(s for s in steps if "Roll back" in s.get("name", ""))["run"]
