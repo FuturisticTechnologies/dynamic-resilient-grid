@@ -107,3 +107,10 @@ def coverage_by_half_hour(classified: pd.DataFrame) -> pd.DataFrame:
     table = complete.groupby([classified["neighbourhood_id"], slot]).agg(periods="size", complete="sum")
     table["share_complete"] = table["complete"] / table["periods"]
     return table.reset_index()
+
+
+def flag_below_agreed(table: pd.DataFrame, minimum: float = AGREED_COVERAGE) -> pd.DataFrame:
+    """Mark rows whose share of complete half-hours is under the agreed level."""
+    if not 0.0 < minimum <= 1.0:
+        raise ValueError("the agreed coverage level must be in (0, 1]")
+    return table.assign(agreed_minimum=minimum, below_agreed=table["share_complete"] < minimum)
