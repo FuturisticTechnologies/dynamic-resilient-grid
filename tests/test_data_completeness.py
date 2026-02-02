@@ -67,3 +67,11 @@ def test_gaps_by_month_place_the_gap_in_time():
     monthly = gaps_by_month(classify_half_hours(expected_grid(_demand())))
     assert monthly["month"].unique().tolist() == ["2013-03"]
     assert monthly.set_index("neighbourhood_id").loc["N01", "missing_row"] == 6
+
+
+def test_half_hour_profile_has_forty_eight_slots_and_shows_the_gap():
+    profile = coverage_by_half_hour(classify_half_hours(expected_grid(_demand())))
+    n01 = profile[profile["neighbourhood_id"] == "N01"].set_index("half_hour")
+    assert len(n01) == 48
+    assert n01.loc[5, "share_complete"] == 0.5  # partial on day one, complete on day two
+    assert n01.loc[12, "share_complete"] == 0.5  # slots 20-24 absent on day one only
