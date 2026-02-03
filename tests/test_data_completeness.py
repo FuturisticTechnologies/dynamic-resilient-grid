@@ -75,3 +75,15 @@ def test_half_hour_profile_has_forty_eight_slots_and_shows_the_gap():
     assert len(n01) == 48
     assert n01.loc[5, "share_complete"] == 0.5  # partial on day one, complete on day two
     assert n01.loc[12, "share_complete"] == 0.5  # slots 20-24 absent on day one only
+
+
+def test_neighbourhood_below_the_agreed_level_is_flagged():
+    tables = completeness_tables(_demand(), minimum=0.95)
+    flags = tables["by_neighbourhood"].set_index("neighbourhood_id")["below_agreed"]
+    assert bool(flags["N01"]) is True
+    assert bool(flags["N02"]) is False
+
+
+def test_invalid_agreed_level_is_rejected():
+    with pytest.raises(ValueError, match="agreed coverage"):
+        flag_below_agreed(pd.DataFrame({"share_complete": [1.0]}), minimum=0)
