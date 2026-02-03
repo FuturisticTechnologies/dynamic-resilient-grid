@@ -74,7 +74,7 @@ def test_half_hour_profile_has_forty_eight_slots_and_shows_the_gap():
     n01 = profile[profile["neighbourhood_id"] == "N01"].set_index("half_hour")
     assert len(n01) == 48
     assert n01.loc[5, "share_complete"] == 0.5  # partial on day one, complete on day two
-    assert n01.loc[12, "share_complete"] == 0.5  # slots 20-24 absent on day one only
+    assert n01.loc[22, "share_complete"] == 0.5  # slots 20-24 absent on day one only
 
 
 def test_neighbourhood_below_the_agreed_level_is_flagged():
@@ -87,3 +87,24 @@ def test_neighbourhood_below_the_agreed_level_is_flagged():
 def test_invalid_agreed_level_is_rejected():
     with pytest.raises(ValueError, match="agreed coverage"):
         flag_below_agreed(pd.DataFrame({"share_complete": [1.0]}), minimum=0)
+
+
+def test_report_writes_csv_files_and_a_dated_run_report_section(tmp_path):
+    result = write_completeness_report(_demand(), tmp_path)
+    assert (tmp_path / "data_completeness_by_month.csv").exists()
+    report = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))
+    section = report["data_completeness"]
+    assert section["data_period"] == {"start": "2013-03-01", "end": "2013-03-02"}
+    assert section["below_agreed"] == ["N01"]
+    assert result["summary"]["share_complete"]["N02"] == 1.0
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="n_households_reporting"):
+        expected_grid(_demand().drop(columns=["n_households_reporting"]))
+
+
+def test_generator_output_is_profiled_for_every_neighbourhood(synthetic_df):
+    tables = completeness_tables(synthetic_df)
+    assert set(tables["by_neighbourhood"]["neighbourhood_id"]) == set(synthetic_df["neighbourhood_id"])
+    assert tables["by_half_hour"]["half_hour"].nunique() == 48
