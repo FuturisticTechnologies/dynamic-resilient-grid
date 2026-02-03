@@ -77,3 +77,17 @@ def suppressed_keys(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.M
     """(neighbourhood, timestamp) pairs that must never carry a published value."""
     flagged = below_minimum(demand, minimum)
     return pd.MultiIndex.from_frame(flagged[list(KEY)])
+
+
+def leaks_in_table(
+    table: pd.DataFrame, keys: pd.MultiIndex, value_columns: tuple[str, ...] = VALUE_COLUMNS
+) -> pd.DataFrame:
+    """Rows of ``table`` that carry a value for a suppressed half-hour."""
+    cols = [c for c in value_columns if c in table.columns]
+    if not cols or any(k not in table.columns for k in KEY):
+        return table.iloc[0:0]
+    frame = table[list(KEY)].copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    on_key = pd.MultiIndex.from_frame(frame).isin(keys)
+    has_value = table[cols].notna().any(axis=1).to_numpy()
+    return table.loc[on_key & has_value, [*KEY, *cols]]
