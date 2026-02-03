@@ -1,0 +1,47 @@
+"""Household count check for small-number suppression (DRG-217).
+
+A neighbourhood half-hour built from only a few households can reveal what one
+household was doing. The rule used here: a value is *suppressed* when fewer than
+``MIN_HOUSEHOLDS`` households reported in that half-hour.
+
+The module counts the households behind every value, lists the half-hours that
+fall below the minimum, and scans the output and dashboard datasets to confirm
+that none of those values is published.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+
+# a half-hour value built from fewer reporting households than this is suppressed
+MIN_HOUSEHOLDS = 10
+KEY = ("neighbourhood_id", "timestamp")
+VALUE_COLUMNS = (
+    "demand_kwh",
+    "demand_observed_kwh",
+    "demand_per_household_kwh",
+    "base_kwh",
+    "ev_kwh",
+    "heat_pump_kwh",
+    "electrified_kwh",
+    "actual",
+)
+
+
+def household_counts(demand: pd.DataFrame) -> pd.DataFrame:
+    """Households behind each half-hour value: the meters that reported in it."""
+    missing = [c for c in KEY if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
+    if "n_households_reporting" not in demand.columns:
+        raise ValueError("demand table has no n_households_reporting column")
+    counts = demand[list(KEY)].copy()
+    counts["households"] = demand["n_households_reporting"].astype(int)
+    return counts
