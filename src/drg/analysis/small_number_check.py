@@ -71,3 +71,9 @@ def suppression_summary(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> 
     summary["share_suppressed"] = summary["suppressed"] / summary["periods"]
     summary["minimum_households"] = minimum
     return summary.reset_index()
+
+
+def suppressed_keys(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.MultiIndex:
+    """(neighbourhood, timestamp) pairs that must never carry a published value."""
+    flagged = below_minimum(demand, minimum)
+    return pd.MultiIndex.from_frame(flagged[list(KEY)])
