@@ -45,3 +45,12 @@ def household_counts(demand: pd.DataFrame) -> pd.DataFrame:
     counts = demand[list(KEY)].copy()
     counts["households"] = demand["n_households_reporting"].astype(int)
     return counts
+
+
+def below_minimum(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.DataFrame:
+    """Half-hours that would be suppressed, with the count and the value they carry."""
+    counts = household_counts(demand)
+    flagged = counts[counts["households"] < minimum].copy()
+    if "demand_kwh" in demand.columns:
+        flagged["demand_kwh"] = demand.loc[flagged.index, "demand_kwh"]
+    return flagged.sort_values(list(KEY)).reset_index(drop=True)
