@@ -54,3 +54,20 @@ def below_minimum(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.Dat
     if "demand_kwh" in demand.columns:
         flagged["demand_kwh"] = demand.loc[flagged.index, "demand_kwh"]
     return flagged.sort_values(list(KEY)).reset_index(drop=True)
+
+
+def suppression_summary(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.DataFrame:
+    """Per neighbourhood: how many half-hours are suppressed and how small the counts get."""
+    counts = household_counts(demand)
+    grouped = counts.groupby("neighbourhood_id")["households"]
+    summary = pd.DataFrame(
+        {
+            "periods": grouped.size(),
+            "suppressed": grouped.apply(lambda s: int((s < minimum).sum())),
+            "min_households": grouped.min(),
+            "median_households": grouped.median(),
+        }
+    )
+    summary["share_suppressed"] = summary["suppressed"] / summary["periods"]
+    summary["minimum_households"] = minimum
+    return summary.reset_index()
