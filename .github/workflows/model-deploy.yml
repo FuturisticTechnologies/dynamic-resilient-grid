@@ -402,6 +402,7 @@ jobs:
             --endpoint-name "$ENDPOINT_NAME" \
             -g "$AZURE_RESOURCE_GROUP" -w "$WS" --yes --only-show-errors
           echo "Rolled back. The previous model is still serving."
+          echo "### Rolled back: ${NEW} removed, traffic on ${LIVE:-none}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summary
         if: always()
