@@ -50,6 +50,8 @@ def household_counts(demand: pd.DataFrame) -> pd.DataFrame:
 
 def below_minimum(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.DataFrame:
     """Half-hours that would be suppressed, with the count and the value they carry."""
+    if minimum < 1:
+        raise ValueError("the minimum household count must be at least 1")
     counts = household_counts(demand)
     flagged = counts[counts["households"] < minimum].copy()
     if "demand_kwh" in demand.columns:
