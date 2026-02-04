@@ -78,6 +78,12 @@ resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2
 resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = {
   parent: storage
   name: 'default'
+  properties: {
+    shareDeleteRetentionPolicy: {
+      enabled: true
+      days: 7
+    }
+  }
 }
 
 resource share 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
