@@ -119,5 +119,3 @@ output storageAccountId string = storage.id
 output storageAccountName string = storage.name
 output fileShareName string = share.name
 output blobEndpoint string = storage.properties.primaryEndpoints.blob
-#disable-next-line outputs-should-not-contain-secrets
-output primaryKey string = storage.listKeys().keys[0].value
