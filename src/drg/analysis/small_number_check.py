@@ -67,6 +67,7 @@ def suppression_summary(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> 
             "suppressed": grouped.apply(lambda s: int((s < minimum).sum())),
             "min_households": grouped.min(),
             "median_households": grouped.median(),
+            "p05_households": grouped.quantile(0.05),
         }
     )
     summary["share_suppressed"] = summary["suppressed"] / summary["periods"]
