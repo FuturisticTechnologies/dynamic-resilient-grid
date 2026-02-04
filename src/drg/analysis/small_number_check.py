@@ -143,3 +143,31 @@ def apply_suppression(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd
     out.loc[mask, cols] = np.nan
     out["suppressed"] = mask
     return out
+
+
+def write_suppression_report(
+    demand: pd.DataFrame,
+    datasets: Mapping[str, pd.DataFrame],
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    minimum: int = MIN_HOUSEHOLDS,
+) -> dict[str, Any]:
+    """Write the three tables and add the confirmation to ``run_report.json``."""
+    keys = suppressed_keys(demand, minimum)
+    below = below_minimum(demand, minimum)
+    summary = suppression_summary(demand, minimum)
+    scan = scan_datasets(datasets, keys)
+    write_report_table(below, report_dir, "small_number_suppressed_half_hours")
+    write_report_table(summary, report_dir, "small_number_summary")
+    write_report_table(scan, report_dir, "small_number_dataset_scan")
+    payload = {
+        "minimum_households": minimum,
+        "suppressed_half_hours": len(below),
+        "datasets_checked": int(scan["checkable"].sum()),
+        "datasets_with_suppressed_values": scan.loc[~scan["passed"], "dataset"].tolist(),
+        "no_suppressed_value_published": bool(scan["passed"].all()),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "small_number_check", payload, data_period(demand))
+    return {"below": below, "summary": summary, "scan": scan, "payload": payload}
