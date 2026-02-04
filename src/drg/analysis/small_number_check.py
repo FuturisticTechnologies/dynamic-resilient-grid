@@ -120,3 +120,15 @@ def scan_datasets(datasets: Mapping[str, pd.DataFrame], keys: pd.MultiIndex) -> 
     """Check each named dataset; the result has one row per dataset."""
     rows = [check_dataset(name, table, keys) for name, table in datasets.items()]
     return pd.DataFrame(rows, columns=["dataset", "rows", "checkable", "leaked_rows", "passed", "reason"])
+
+
+def load_published_datasets(
+    report_dir: str | Path, extra: Mapping[str, str | Path] | None = None
+) -> dict[str, pd.DataFrame]:
+    """Every parquet table in the report folder plus any extra paths (for example the dashboard demand)."""
+    found: dict[str, pd.DataFrame] = {}
+    for path in sorted(Path(report_dir).glob("*.parquet")):
+        found[path.name] = pd.read_parquet(path)
+    for name, path in (extra or {}).items():
+        found[name] = pd.read_parquet(path)
+    return found
