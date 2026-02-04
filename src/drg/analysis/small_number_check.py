@@ -114,3 +114,9 @@ def check_dataset(name: str, table: pd.DataFrame, keys: pd.MultiIndex) -> dict[s
         "passed": leaked.empty,
         "reason": "" if leaked.empty else "suppressed half-hours carry values",
     }
+
+
+def scan_datasets(datasets: Mapping[str, pd.DataFrame], keys: pd.MultiIndex) -> pd.DataFrame:
+    """Check each named dataset; the result has one row per dataset."""
+    rows = [check_dataset(name, table, keys) for name, table in datasets.items()]
+    return pd.DataFrame(rows, columns=["dataset", "rows", "checkable", "leaked_rows", "passed", "reason"])
