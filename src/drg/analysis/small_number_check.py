@@ -132,3 +132,14 @@ def load_published_datasets(
     for name, path in (extra or {}).items():
         found[name] = pd.read_parquet(path)
     return found
+
+
+def apply_suppression(demand: pd.DataFrame, minimum: int = MIN_HOUSEHOLDS) -> pd.DataFrame:
+    """Copy of ``demand`` with every value blanked where the household count is too small."""
+    counts = household_counts(demand)
+    mask = (counts["households"] < minimum).to_numpy()
+    out = demand.copy()
+    cols = [c for c in VALUE_COLUMNS if c in out.columns]
+    out.loc[mask, cols] = np.nan
+    out["suppressed"] = mask
+    return out
