@@ -40,10 +40,11 @@ def household_counts(demand: pd.DataFrame) -> pd.DataFrame:
     missing = [c for c in KEY if c not in demand.columns]
     if missing:
         raise ValueError(f"demand table is missing {missing}")
-    if "n_households_reporting" not in demand.columns:
-        raise ValueError("demand table has no n_households_reporting column")
+    column = "n_households_reporting" if "n_households_reporting" in demand.columns else "n_households"
+    if column not in demand.columns:
+        raise ValueError("demand table has no household count column")
     counts = demand[list(KEY)].copy()
-    counts["households"] = demand["n_households_reporting"].astype(int)
+    counts["households"] = demand[column].astype(int)
     return counts
 
 
