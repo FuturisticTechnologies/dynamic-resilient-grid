@@ -91,3 +91,26 @@ def leaks_in_table(
     on_key = pd.MultiIndex.from_frame(frame).isin(keys)
     has_value = table[cols].notna().any(axis=1).to_numpy()
     return table.loc[on_key & has_value, [*KEY, *cols]]
+
+
+def check_dataset(name: str, table: pd.DataFrame, keys: pd.MultiIndex) -> dict[str, Any]:
+    """One result row for a dataset: whether it can be checked and whether it leaks."""
+    cols = [c for c in VALUE_COLUMNS if c in table.columns]
+    if not cols or any(k not in table.columns for k in KEY):
+        return {
+            "dataset": name,
+            "rows": len(table),
+            "checkable": False,
+            "leaked_rows": 0,
+            "passed": True,
+            "reason": "no half-hourly neighbourhood values to check",
+        }
+    leaked = leaks_in_table(table, keys)
+    return {
+        "dataset": name,
+        "rows": len(table),
+        "checkable": True,
+        "leaked_rows": len(leaked),
+        "passed": leaked.empty,
+        "reason": "" if leaked.empty else "suppressed half-hours carry values",
+    }
