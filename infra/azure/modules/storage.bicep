@@ -3,8 +3,10 @@
 //
 // Data governance note: the UK Data Service End User Licence for study 7857
 // prohibits publishing the raw data. The account therefore disables public
-// blob access, enforces TLS 1.2 and HTTPS, and is reachable only through the
-// managed identity granted below.
+// blob access and enforces TLS 1.2 and HTTPS. Data access goes through the
+// managed identity granted below. Shared-key access stays on only because the
+// Container Apps Azure Files mount needs the account key; that key reaches Bicep
+// as a secure parameter and is never output.
 param location string
 param tags object
 param storageAccountName string
