@@ -64,3 +64,18 @@ def test_registered_count_is_used_when_no_reporting_count_exists():
     assert household_counts(frame)["households"].min() == 3
     with pytest.raises(ValueError, match="household count"):
         household_counts(frame.drop(columns=["n_households"]))
+
+
+def test_unsuppressed_output_leaks_both_suppressed_half_hours():
+    demand = _demand()
+    keys = suppressed_keys(demand, minimum=10)
+    leaks = leaks_in_table(demand, keys)
+    assert len(leaks) == 2
+    assert leaks["demand_kwh"].tolist() == [3.0, 4.0]
+
+
+def test_key_timestamps_are_matched_when_stored_as_text():
+    demand = _demand()
+    keys = suppressed_keys(demand, minimum=10)
+    as_text = demand.assign(timestamp=demand["timestamp"].astype(str))
+    assert len(leaks_in_table(as_text, keys)) == 2
