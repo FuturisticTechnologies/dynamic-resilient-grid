@@ -49,3 +49,18 @@ def test_a_count_equal_to_the_minimum_is_not_suppressed():
     assert 10 not in below_minimum(_demand(), minimum=10)["households"].tolist()
     with pytest.raises(ValueError, match="at least 1"):
         below_minimum(_demand(), minimum=0)
+
+
+def test_summary_counts_suppressed_half_hours_per_neighbourhood():
+    summary = suppression_summary(_demand(), minimum=10).set_index("neighbourhood_id")
+    assert summary.loc["N01", "suppressed"] == 2
+    assert summary.loc["N01", "min_households"] == 3
+    assert summary.loc["N01", "share_suppressed"] == pytest.approx(2 / 6)
+    assert summary.loc["N02", "suppressed"] == 0
+
+
+def test_registered_count_is_used_when_no_reporting_count_exists():
+    frame = _demand().rename(columns={"n_households_reporting": "n_households"})
+    assert household_counts(frame)["households"].min() == 3
+    with pytest.raises(ValueError, match="household count"):
+        household_counts(frame.drop(columns=["n_households"]))
