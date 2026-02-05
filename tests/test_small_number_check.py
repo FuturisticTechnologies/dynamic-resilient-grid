@@ -31,3 +31,21 @@ def _demand() -> pd.DataFrame:
     frame = pd.concat([n01, n02], ignore_index=True)
     frame["demand_kwh"] = np.arange(1.0, 13.0)
     return frame
+
+
+def test_household_counts_use_the_reporting_meters():
+    counts = household_counts(_demand())
+    assert counts["households"].tolist()[:6] == [12, 10, 9, 3, 12, 12]
+
+
+def test_only_half_hours_under_the_minimum_are_listed():
+    below = below_minimum(_demand(), minimum=10)
+    assert below["households"].tolist() == [9, 3]
+    assert below["neighbourhood_id"].unique().tolist() == ["N01"]
+    assert below["demand_kwh"].tolist() == [3.0, 4.0]
+
+
+def test_a_count_equal_to_the_minimum_is_not_suppressed():
+    assert 10 not in below_minimum(_demand(), minimum=10)["households"].tolist()
+    with pytest.raises(ValueError, match="at least 1"):
+        below_minimum(_demand(), minimum=0)
