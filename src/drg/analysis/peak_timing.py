@@ -1,0 +1,37 @@
+"""Peak demand timing by season and neighbourhood (DRG-218).
+
+For every neighbourhood and day the half-hour of the highest demand is found. The
+daily peaks are then summarised by season and day type, followed over the years
+of data, and compared across neighbourhoods so that a neighbourhood that peaks at
+a different time from the rest is named.
+
+A half-hour *slot* runs from 0 (00:00) to 47 (23:30).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+from drg.data.uk_calendar import bank_holiday_mask
+
+# fmt: off
+SEASON_BY_MONTH = {
+    12: "winter", 1: "winter", 2: "winter",
+    3: "spring", 4: "spring", 5: "spring",
+    6: "summer", 7: "summer", 8: "summer",
+    9: "autumn", 10: "autumn", 11: "autumn",
+}
+# fmt: on
+# a neighbourhood differs from the rest when its median peak is more than this many slots away
+TOLERANCE_SLOTS = 2
+
+
+def slot_to_clock(slot: float) -> str:
+    """``HH:MM`` for a half-hour slot; a half-way median rounds up to the next slot."""
+    whole = int(np.floor(slot + 0.5))
+    return f"{whole // 2:02d}:{30 * (whole % 2):02d}"
