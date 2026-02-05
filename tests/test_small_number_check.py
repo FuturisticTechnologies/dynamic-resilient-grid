@@ -89,3 +89,24 @@ def test_suppression_blanks_values_and_passes_the_check():
     assert published["suppressed"].sum() == 2
     assert leaks_in_table(published, keys).empty
     assert demand["demand_kwh"].notna().all()  # the input is not changed
+
+
+def test_dataset_without_half_hourly_values_is_not_checkable():
+    keys = suppressed_keys(_demand(), minimum=10)
+    result = check_dataset(
+        "stress_summary.parquet", pd.DataFrame({"neighbourhood_id": ["N01"], "peak_kwh": [3.0]}), keys
+    )
+    assert result["checkable"] is False
+    assert result["passed"] is True
+    assert "no half-hourly" in result["reason"]
+
+
+def test_scan_reports_one_row_per_dataset():
+    demand = _demand()
+    keys = suppressed_keys(demand, minimum=10)
+    scan = scan_datasets({"raw": demand, "published": apply_suppression(demand, 10)}, keys).set_index(
+        "dataset"
+    )
+    assert bool(scan.loc["raw", "passed"]) is False
+    assert scan.loc["raw", "leaked_rows"] == 2
+    assert bool(scan.loc["published", "passed"]) is True
