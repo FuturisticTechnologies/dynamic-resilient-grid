@@ -110,3 +110,23 @@ def test_scan_reports_one_row_per_dataset():
     assert bool(scan.loc["raw", "passed"]) is False
     assert scan.loc["raw", "leaked_rows"] == 2
     assert bool(scan.loc["published", "passed"]) is True
+
+
+def test_report_confirms_no_suppressed_value_is_published(tmp_path):
+    demand = _demand()
+    result = write_suppression_report(
+        demand, {"dashboard": apply_suppression(demand, 10)}, tmp_path, minimum=10
+    )
+    report = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["small_number_check"]
+    assert report["no_suppressed_value_published"] is True
+    assert report["suppressed_half_hours"] == 2
+    assert report["data_period"]["start"] == "2013-03-01"
+    assert (tmp_path / "small_number_suppressed_half_hours.csv").exists()
+    assert result["scan"]["passed"].all()
+
+
+def test_report_names_a_dataset_that_leaks(tmp_path):
+    demand = _demand()
+    result = write_suppression_report(demand, {"scenario_results.parquet": demand}, tmp_path, minimum=10)
+    assert result["payload"]["datasets_with_suppressed_values"] == ["scenario_results.parquet"]
+    assert result["payload"]["no_suppressed_value_published"] is False
