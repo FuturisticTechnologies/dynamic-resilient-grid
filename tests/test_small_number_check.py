@@ -79,3 +79,13 @@ def test_key_timestamps_are_matched_when_stored_as_text():
     keys = suppressed_keys(demand, minimum=10)
     as_text = demand.assign(timestamp=demand["timestamp"].astype(str))
     assert len(leaks_in_table(as_text, keys)) == 2
+
+
+def test_suppression_blanks_values_and_passes_the_check():
+    demand = _demand()
+    keys = suppressed_keys(demand, minimum=10)
+    published = apply_suppression(demand, minimum=10)
+    assert published["demand_kwh"].isna().sum() == 2
+    assert published["suppressed"].sum() == 2
+    assert leaks_in_table(published, keys).empty
+    assert demand["demand_kwh"].notna().all()  # the input is not changed
