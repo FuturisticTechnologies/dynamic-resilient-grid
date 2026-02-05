@@ -35,3 +35,15 @@ def slot_to_clock(slot: float) -> str:
     """``HH:MM`` for a half-hour slot; a half-way median rounds up to the next slot."""
     whole = int(np.floor(slot + 0.5))
     return f"{whole // 2:02d}:{30 * (whole % 2):02d}"
+
+
+def day_types(dates: pd.Series) -> pd.Series:
+    """``weekday``, ``saturday``, ``sunday`` or ``bank_holiday`` for each date."""
+    index = pd.DatetimeIndex(dates)
+    weekday = index.dayofweek
+    kind = np.select(
+        [bank_holiday_mask(index), weekday == 5, weekday == 6],
+        ["bank_holiday", "saturday", "sunday"],
+        default="weekday",
+    )
+    return pd.Series(kind, index=dates.index)
