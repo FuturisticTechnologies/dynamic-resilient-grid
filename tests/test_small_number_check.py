@@ -1,0 +1,33 @@
+"""Household count check for small-number suppression (DRG-217)."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from drg.analysis.small_number_check import (
+    apply_suppression,
+    below_minimum,
+    check_dataset,
+    household_counts,
+    leaks_in_table,
+    scan_datasets,
+    suppressed_keys,
+    suppression_summary,
+    write_suppression_report,
+)
+
+
+def _demand() -> pd.DataFrame:
+    """N01 has two half-hours with fewer than 10 reporting households; N02 has none."""
+    stamps = pd.date_range("2013-03-01", periods=6, freq="30min")
+    n01 = pd.DataFrame(
+        {"timestamp": stamps, "neighbourhood_id": "N01", "n_households_reporting": [12, 10, 9, 3, 12, 12]}
+    )
+    n02 = pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N02", "n_households_reporting": [20] * 6})
+    frame = pd.concat([n01, n02], ignore_index=True)
+    frame["demand_kwh"] = np.arange(1.0, 13.0)
+    return frame
