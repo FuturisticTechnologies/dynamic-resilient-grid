@@ -194,6 +194,18 @@ module jobAlerts 'modules/job-alerts.bicep' = {
 }
 
 // ---------------------------------------------------------------------------
+// data residency: every resource in this group must sit in UK South (DRG-174)
+// ---------------------------------------------------------------------------
+module regionPolicy 'modules/policy.bicep' = {
+  name: 'uk-region-policy'
+  params: {
+    allowedLocations: [
+      'uksouth'
+    ]
+  }
+}
+
+// ---------------------------------------------------------------------------
 // managed training (optional)
 // ---------------------------------------------------------------------------
 module aml 'modules/machinelearning.bicep' = if (deployMachineLearning) {
