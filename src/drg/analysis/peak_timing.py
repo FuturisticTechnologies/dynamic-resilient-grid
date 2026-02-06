@@ -97,3 +97,24 @@ def peak_time_by_year(daily: pd.DataFrame) -> pd.DataFrame:
     )
     table["peak_time"] = table["median_slot"].map(slot_to_clock)
     return table
+
+
+def peak_drift(by_year: pd.DataFrame) -> pd.DataFrame:
+    """First-to-last movement and fitted trend of the peak time for each neighbourhood and season."""
+    rows = []
+    for (nid, season), part in by_year.groupby(["neighbourhood_id", "season"]):
+        part = part.sort_values("season_year")
+        years = part["season_year"].to_numpy(dtype=float)
+        slots = part["median_slot"].to_numpy(dtype=float)
+        slope = float(np.polyfit(years, slots, 1)[0]) if len(part) >= 2 else float("nan")
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "season": season,
+                "first_year": int(years[0]),
+                "last_year": int(years[-1]),
+                "slots_moved": float(slots[-1] - slots[0]),
+                "minutes_per_year": slope * 30.0,
+            }
+        )
+    return pd.DataFrame(rows)
