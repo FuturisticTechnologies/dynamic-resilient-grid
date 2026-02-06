@@ -47,3 +47,16 @@ def day_types(dates: pd.Series) -> pd.Series:
         default="weekday",
     )
     return pd.Series(kind, index=dates.index)
+
+
+def prepare_days(demand: pd.DataFrame) -> pd.DataFrame:
+    """Keep the columns needed and add the date and the half-hour slot."""
+    missing = [c for c in ("timestamp", "neighbourhood_id", "demand_kwh") if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
+    frame = demand[["timestamp", "neighbourhood_id", "demand_kwh"]].dropna().copy()
+    stamps = pd.to_datetime(frame["timestamp"])
+    frame["timestamp"] = stamps
+    frame["date"] = stamps.dt.normalize()
+    frame["slot"] = stamps.dt.hour * 2 + stamps.dt.minute // 30
+    return frame
