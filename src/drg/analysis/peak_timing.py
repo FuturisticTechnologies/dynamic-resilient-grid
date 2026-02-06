@@ -72,3 +72,16 @@ def daily_peaks(demand: pd.DataFrame) -> pd.DataFrame:
     peaks["season_year"] = peaks["date"].dt.year
     peaks["day_type"] = day_types(peaks["date"])
     return peaks
+
+
+def peak_time_by_season(daily: pd.DataFrame) -> pd.DataFrame:
+    """Median and most common peak slot per neighbourhood, season and day type."""
+    grouped = daily.groupby(["neighbourhood_id", "season", "day_type"])
+    table = grouped.agg(
+        days=("slot", "size"),
+        median_slot=("slot", "median"),
+        mode_slot=("slot", lambda s: int(s.mode().iloc[0])),
+        mean_peak_kwh=("peak_kwh", "mean"),
+    ).reset_index()
+    table["peak_time"] = table["median_slot"].map(slot_to_clock)
+    return table
