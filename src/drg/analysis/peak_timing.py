@@ -131,7 +131,9 @@ def differing_neighbourhoods(by_season: pd.DataFrame, tolerance: float = TOLERAN
     reference = table.groupby(["season", "day_type"])["median_slot"].transform("median")
     table["reference_slot"] = reference
     table["difference_slots"] = table["median_slot"] - reference
-    table["differs"] = table["difference_slots"].abs() > tolerance
+    # with fewer than three neighbourhoods "the rest" is a single site, so nothing is flagged
+    table["comparable"] = table.groupby(["season", "day_type"])["median_slot"].transform("size") >= 3
+    table["differs"] = table["comparable"] & (table["difference_slots"].abs() > tolerance)
     return table
 
 
