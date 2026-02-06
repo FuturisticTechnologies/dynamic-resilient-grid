@@ -85,3 +85,15 @@ def peak_time_by_season(daily: pd.DataFrame) -> pd.DataFrame:
     ).reset_index()
     table["peak_time"] = table["median_slot"].map(slot_to_clock)
     return table
+
+
+def peak_time_by_year(daily: pd.DataFrame) -> pd.DataFrame:
+    """Median weekday peak slot per neighbourhood, season and year of data."""
+    weekdays = daily[daily["day_type"] == "weekday"]
+    table = (
+        weekdays.groupby(["neighbourhood_id", "season", "season_year"])
+        .agg(days=("slot", "size"), median_slot=("slot", "median"))
+        .reset_index()
+    )
+    table["peak_time"] = table["median_slot"].map(slot_to_clock)
+    return table
