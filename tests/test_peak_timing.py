@@ -1,0 +1,41 @@
+"""Peak demand timing by season and neighbourhood (DRG-218)."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from drg.analysis.peak_timing import (
+    daily_peaks,
+    day_types,
+    differing_neighbourhoods,
+    peak_drift,
+    peak_time_by_season,
+    peak_time_by_year,
+    slot_to_clock,
+    write_peak_timing_report,
+)
+
+
+def _days(nid: str, year: int, slot: int) -> pd.DataFrame:
+    """Fourteen January days from the 3rd (clear of the New Year bank holidays); demand is flat except for one peak half-hour."""
+    stamps = pd.date_range(f"{year}-01-03", periods=14 * 48, freq="30min")
+    demand = np.ones(len(stamps))
+    demand[stamps.hour * 2 + stamps.minute // 30 == slot] = 6.0
+    return pd.DataFrame({"timestamp": stamps, "neighbourhood_id": nid, "demand_kwh": demand})
+
+
+def _demand() -> pd.DataFrame:
+    """N01 peaks at 18:00 each year, N02 moves from 18:00 to 19:00, N03 peaks at 14:00."""
+    parts = [
+        _days("N01", 2012, 36),
+        _days("N01", 2013, 36),
+        _days("N02", 2012, 36),
+        _days("N02", 2013, 38),
+        _days("N03", 2012, 28),
+        _days("N03", 2013, 28),
+    ]
+    return pd.concat(parts, ignore_index=True)
