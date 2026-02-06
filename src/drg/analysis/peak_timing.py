@@ -60,3 +60,15 @@ def prepare_days(demand: pd.DataFrame) -> pd.DataFrame:
     frame["date"] = stamps.dt.normalize()
     frame["slot"] = stamps.dt.hour * 2 + stamps.dt.minute // 30
     return frame
+
+
+def daily_peaks(demand: pd.DataFrame) -> pd.DataFrame:
+    """One row per neighbourhood and date: peak slot, peak size, season and day type."""
+    frame = prepare_days(demand)
+    top = frame.groupby(["neighbourhood_id", "date"])["demand_kwh"].idxmax()
+    peaks = frame.loc[top, ["neighbourhood_id", "date", "slot", "demand_kwh"]]
+    peaks = peaks.rename(columns={"demand_kwh": "peak_kwh"}).reset_index(drop=True)
+    peaks["season"] = peaks["date"].dt.month.map(SEASON_BY_MONTH)
+    peaks["season_year"] = peaks["date"].dt.year
+    peaks["day_type"] = day_types(peaks["date"])
+    return peaks
