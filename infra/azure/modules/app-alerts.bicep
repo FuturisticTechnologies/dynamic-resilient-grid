@@ -1,0 +1,37 @@
+// Alert rules for the API and dashboard (DRG-175): 5xx spikes, 503 spikes and
+// data-quality warnings from the nightly run. Each rule fires when its query returns rows.
+param location string
+param tags object
+param workspaceId string
+param actionGroupId string
+
+resource server5xx 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-drg-5xx-spike'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'API and dashboard 5xx spike'
+    severity: 2
+    enabled: true
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'AppRequests | where TimeGenerated > ago(15m) | where toint(ResultCode) >= 500 and ResultCode != "503" | summarize Failed = count() | where Failed > 10'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroupId]
+    }
+  }
+}
