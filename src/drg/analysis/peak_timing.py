@@ -118,3 +118,13 @@ def peak_drift(by_year: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def differing_neighbourhoods(by_season: pd.DataFrame, tolerance: float = TOLERANCE_SLOTS) -> pd.DataFrame:
+    """Compare each neighbourhood's median peak slot with the median of all neighbourhoods."""
+    table = by_season.copy()
+    reference = table.groupby(["season", "day_type"])["median_slot"].transform("median")
+    table["reference_slot"] = reference
+    table["difference_slots"] = table["median_slot"] - reference
+    table["differs"] = table["difference_slots"].abs() > tolerance
+    return table
