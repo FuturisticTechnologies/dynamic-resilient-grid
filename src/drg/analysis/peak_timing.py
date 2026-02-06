@@ -128,3 +128,37 @@ def differing_neighbourhoods(by_season: pd.DataFrame, tolerance: float = TOLERAN
     table["difference_slots"] = table["median_slot"] - reference
     table["differs"] = table["difference_slots"].abs() > tolerance
     return table
+
+
+def write_peak_timing_report(
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    tolerance: float = TOLERANCE_SLOTS,
+) -> dict[str, Any]:
+    """Write the tables as CSV and add the winter weekday peak times to the run report."""
+    daily = daily_peaks(demand)
+    by_season = peak_time_by_season(daily)
+    by_year = peak_time_by_year(daily)
+    drift = peak_drift(by_year)
+    compared = differing_neighbourhoods(by_season, tolerance)
+    write_report_table(by_season, report_dir, "peak_timing_by_season")
+    write_report_table(by_year, report_dir, "peak_timing_by_year")
+    write_report_table(drift, report_dir, "peak_timing_drift")
+    write_report_table(compared, report_dir, "peak_timing_comparison")
+    winter = by_season[(by_season["season"] == "winter") & (by_season["day_type"] == "weekday")]
+    summary = {
+        "winter_weekday_peak": dict(zip(winter["neighbourhood_id"], winter["peak_time"])),
+        "differing": sorted(compared.loc[compared["differs"], "neighbourhood_id"].unique().tolist()),
+        "tolerance_slots": tolerance,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "peak_timing", summary, data_period(demand))
+    return {
+        "by_season": by_season,
+        "by_year": by_year,
+        "drift": drift,
+        "comparison": compared,
+        "summary": summary,
+    }
