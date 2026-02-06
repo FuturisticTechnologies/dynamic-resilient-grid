@@ -29,6 +29,8 @@ SEASON_BY_MONTH = {
 # fmt: on
 # a neighbourhood differs from the rest when its median peak is more than this many slots away
 TOLERANCE_SLOTS = 2
+# a day with fewer readings than this may have lost its true peak, so it is left out
+MIN_PERIODS_PER_DAY = 40
 
 
 def slot_to_clock(slot: float) -> str:
@@ -65,6 +67,8 @@ def prepare_days(demand: pd.DataFrame) -> pd.DataFrame:
 def daily_peaks(demand: pd.DataFrame) -> pd.DataFrame:
     """One row per neighbourhood and date: peak slot, peak size, season and day type."""
     frame = prepare_days(demand)
+    readings = frame.groupby(["neighbourhood_id", "date"])["slot"].transform("size")
+    frame = frame[readings >= MIN_PERIODS_PER_DAY]
     top = frame.groupby(["neighbourhood_id", "date"])["demand_kwh"].idxmax()
     peaks = frame.loc[top, ["neighbourhood_id", "date", "slot", "demand_kwh"]]
     peaks = peaks.rename(columns={"demand_kwh": "peak_kwh"}).reset_index(drop=True)
