@@ -1,3 +1,34 @@
+"""Static checks on the Azure Bicep templates. They read the files only, so they
+run offline without an Azure subscription."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MODULES = ROOT / "infra" / "azure" / "modules"
+
+
+def _read(name: str) -> str:
+    return (MODULES / name).read_text(encoding="utf-8")
+
+
+def test_storage_is_private_and_tls12_only():
+    storage = _read("storage.bicep")
+    assert "allowBlobPublicAccess: false" in storage
+    assert "minimumTlsVersion: 'TLS1_2'" in storage
+    assert "supportsHttpsTrafficOnly: true" in storage
+
+
+def test_storage_account_key_is_never_an_output():
+    assert "output primaryKey" not in _read("storage.bicep")
+
+
+def test_region_policy_is_assigned_to_the_resource_group():
+    policy = _read("policy.bicep")
+    assert "Microsoft.Authorization/policyAssignments" in policy
+    assert "e56962a6-4747-49cd-b67b-bf8b01975c4c" in policy, "must use the built-in Allowed locations policy"
+    assert "'uksouth'" in policy
 
 
 def test_registry_refuses_anonymous_and_admin_access():
