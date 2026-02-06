@@ -69,7 +69,8 @@ def daily_peaks(demand: pd.DataFrame) -> pd.DataFrame:
     peaks = frame.loc[top, ["neighbourhood_id", "date", "slot", "demand_kwh"]]
     peaks = peaks.rename(columns={"demand_kwh": "peak_kwh"}).reset_index(drop=True)
     peaks["season"] = peaks["date"].dt.month.map(SEASON_BY_MONTH)
-    peaks["season_year"] = peaks["date"].dt.year
+    # December belongs to the winter that ends in the following year
+    peaks["season_year"] = peaks["date"].dt.year + (peaks["date"].dt.month == 12).astype(int)
     peaks["day_type"] = day_types(peaks["date"])
     return peaks
 
