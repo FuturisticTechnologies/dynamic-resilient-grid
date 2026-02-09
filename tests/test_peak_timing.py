@@ -39,3 +39,15 @@ def _demand() -> pd.DataFrame:
         _days("N03", 2013, 28),
     ]
     return pd.concat(parts, ignore_index=True)
+
+
+def test_slot_to_clock():
+    assert slot_to_clock(0) == "00:00"
+    assert slot_to_clock(36) == "18:00"
+    assert slot_to_clock(37) == "18:30"
+    assert slot_to_clock(36.5) == "18:30"
+
+
+def test_day_types_separate_weekend_and_bank_holiday():
+    dates = pd.Series(pd.to_datetime(["2013-03-01", "2013-03-02", "2013-03-03", "2013-03-29"]))
+    assert day_types(dates).tolist() == ["weekday", "saturday", "sunday", "bank_holiday"]
