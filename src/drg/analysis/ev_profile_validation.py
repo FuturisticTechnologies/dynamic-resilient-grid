@@ -27,3 +27,21 @@ SLOTS = 48
 # agreed tolerances: peak time in minutes, peak size and daily energy as a percentage of the published value
 TOLERANCES = {"peak_time_minutes": 60.0, "peak_size_pct": 20.0, "daily_energy_pct": 15.0}
 PUBLISHED_COLUMNS = ("half_hour", "kw_per_ev", "source")
+
+
+def load_published_profile(source: str | Path | pd.DataFrame) -> pd.DataFrame:
+    """A published profile: kW per EV for each half-hour 0-47, per day type, with its source."""
+    frame = source.copy() if isinstance(source, pd.DataFrame) else pd.read_csv(source)
+    missing = [c for c in PUBLISHED_COLUMNS if c not in frame.columns]
+    if missing:
+        raise ValueError(f"published profile is missing {missing}")
+    if "day_type" not in frame.columns:
+        frame["day_type"] = "weekday"
+    for day_type, part in frame.groupby("day_type"):
+        if sorted(part["half_hour"].tolist()) != list(range(SLOTS)):
+            raise ValueError(f"published profile for {day_type} needs one row for each half-hour 0-47")
+    if (frame["kw_per_ev"] < 0).any():
+        raise ValueError("published profile has a negative power")
+    if frame["source"].isna().any() or (frame["source"].astype(str).str.strip() == "").any():
+        raise ValueError("every published row needs a source")
+    return frame.sort_values(["day_type", "half_hour"]).reset_index(drop=True)
