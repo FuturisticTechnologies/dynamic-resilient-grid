@@ -93,3 +93,17 @@ def test_peak_time_moves_by_the_known_amount():
     assert drift.loc["N02", "minutes_per_year"] == pytest.approx(60.0)
     assert drift.loc["N02", "first_year"] == 2012
     assert drift.loc["N02", "last_year"] == 2013
+
+
+def test_only_the_neighbourhood_with_a_different_peak_is_named():
+    compared = differing_neighbourhoods(peak_time_by_season(daily_peaks(_demand())))
+    weekday = compared[compared["day_type"] == "weekday"].set_index("neighbourhood_id")
+    assert weekday["differs"].to_dict() == {"N01": False, "N02": False, "N03": True}
+    assert weekday.loc["N03", "difference_slots"] == -8
+
+
+def test_two_neighbourhoods_are_not_compared():
+    two = _demand()[lambda d: d["neighbourhood_id"] != "N03"]
+    compared = differing_neighbourhoods(peak_time_by_season(daily_peaks(two)))
+    assert not compared["comparable"].any()
+    assert not compared["differs"].any()
