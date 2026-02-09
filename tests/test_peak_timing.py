@@ -21,7 +21,7 @@ from drg.analysis.peak_timing import (
 
 
 def _days(nid: str, year: int, slot: int) -> pd.DataFrame:
-    """Fourteen January days from the 3rd (clear of the New Year bank holidays); demand is flat except for one peak half-hour."""
+    """Fourteen January days from the 3rd, clear of New Year holidays; flat demand with one peak half-hour."""
     stamps = pd.date_range(f"{year}-01-03", periods=14 * 48, freq="30min")
     demand = np.ones(len(stamps))
     demand[stamps.hour * 2 + stamps.minute // 30 == slot] = 6.0
@@ -107,3 +107,18 @@ def test_two_neighbourhoods_are_not_compared():
     compared = differing_neighbourhoods(peak_time_by_season(daily_peaks(two)))
     assert not compared["comparable"].any()
     assert not compared["differs"].any()
+
+
+def test_report_lists_winter_peaks_and_the_differing_neighbourhood(tmp_path):
+    result = write_peak_timing_report(_demand(), tmp_path)
+    report = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["peak_timing"]
+    assert report["winter_weekday_peak"]["N01"] == "18:00"
+    assert report["differing"] == ["N03"]
+    assert report["data_period"] == {"start": "2012-01-03", "end": "2013-01-16"}
+    assert (tmp_path / "peak_timing_drift.csv").exists()
+    assert len(result["by_year"]) == 6
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="demand_kwh"):
+        daily_peaks(_demand().drop(columns=["demand_kwh"]))
