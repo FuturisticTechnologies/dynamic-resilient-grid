@@ -76,3 +76,11 @@ def test_december_counts_towards_the_following_winter():
     stamps = pd.date_range("2012-12-03", periods=48, freq="30min")
     december = pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N01", "demand_kwh": np.arange(48.0)})
     assert daily_peaks(december)["season_year"].tolist() == [2013]
+
+
+def test_peak_time_by_season_and_day_type():
+    table = peak_time_by_season(daily_peaks(_demand()))
+    n01 = table[(table["neighbourhood_id"] == "N01") & (table["day_type"] == "weekday")].iloc[0]
+    assert n01["peak_time"] == "18:00"
+    assert n01["days"] == 20
+    assert set(table["day_type"]) == {"weekday", "saturday", "sunday"}
