@@ -45,3 +45,29 @@ def load_published_profile(source: str | Path | pd.DataFrame) -> pd.DataFrame:
     if frame["source"].isna().any() or (frame["source"].astype(str).str.strip() == "").any():
         raise ValueError("every published row needs a source")
     return frame.sort_values(["day_type", "half_hour"]).reset_index(drop=True)
+
+
+def modelled_profile(
+    config: EVConfig | None = None,
+    *,
+    n_households: int = 400,
+    adoption: float = 1.0,
+    start: str = "2013-01-07",
+    days: int = 28,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Mean kW per EV for each half-hour of the day, split into weekday and weekend."""
+    cfg = config or EVConfig()
+    n_ev = int(round(n_households * adoption))
+    if n_ev < 1:
+        raise ValueError("the simulated fleet has no EVs; raise the household count or adoption")
+    stamps = pd.date_range(start, periods=days * SLOTS, freq="30min")
+    kwh = simulate_ev_load(stamps, n_households, adoption, cfg, seed=seed)
+    frame = pd.DataFrame(
+        {
+            "half_hour": stamps.hour * 2 + stamps.minute // 30,
+            "day_type": np.where(stamps.dayofweek >= 5, "weekend", "weekday"),
+            "kw_per_ev": np.asarray(kwh) / HOURS_PER_PERIOD / n_ev,
+        }
+    )
+    return frame.groupby(["day_type", "half_hour"], as_index=False)["kw_per_ev"].mean()
