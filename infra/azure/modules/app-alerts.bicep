@@ -35,3 +35,35 @@ resource server5xx 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
     }
   }
 }
+
+// 503 is how Container Apps reports an unavailable replica, so it gets its own rule
+resource server503 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-drg-503-spike'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'API or dashboard 503 spike'
+    severity: 1
+    enabled: true
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'AppRequests | where TimeGenerated > ago(15m) | where ResultCode == "503" | summarize Unavailable = count() | where Unavailable > 5'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroupId]
+    }
+  }
+}
