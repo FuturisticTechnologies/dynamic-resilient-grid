@@ -84,3 +84,12 @@ def test_peak_time_by_season_and_day_type():
     assert n01["peak_time"] == "18:00"
     assert n01["days"] == 20
     assert set(table["day_type"]) == {"weekday", "saturday", "sunday"}
+
+
+def test_peak_time_moves_by_the_known_amount():
+    drift = peak_drift(peak_time_by_year(daily_peaks(_demand()))).set_index("neighbourhood_id")
+    assert drift.loc["N01", "slots_moved"] == 0
+    assert drift.loc["N02", "slots_moved"] == 2
+    assert drift.loc["N02", "minutes_per_year"] == pytest.approx(60.0)
+    assert drift.loc["N02", "first_year"] == 2012
+    assert drift.loc["N02", "last_year"] == 2013
