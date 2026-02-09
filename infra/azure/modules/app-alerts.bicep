@@ -67,3 +67,35 @@ resource server503 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' =
     }
   }
 }
+
+// the nightly run report flags data-quality problems in its log lines
+resource dataQuality 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-drg-data-quality'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Data-quality warning in the nightly run'
+    severity: 2
+    enabled: true
+    evaluationFrequency: 'PT1H'
+    windowSize: 'PT2H'
+    scopes: [workspaceId]
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppConsoleLogs_CL | where TimeGenerated > ago(2h) | where Log_s has "DATA QUALITY WARNING" | summarize Warnings = count() | where Warnings > 0'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroupId]
+    }
+  }
+}
