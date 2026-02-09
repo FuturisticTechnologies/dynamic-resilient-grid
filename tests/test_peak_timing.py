@@ -51,3 +51,28 @@ def test_slot_to_clock():
 def test_day_types_separate_weekend_and_bank_holiday():
     dates = pd.Series(pd.to_datetime(["2013-03-01", "2013-03-02", "2013-03-03", "2013-03-29"]))
     assert day_types(dates).tolist() == ["weekday", "saturday", "sunday", "bank_holiday"]
+
+
+def test_each_day_has_one_peak_at_the_known_slot():
+    daily = daily_peaks(_days("N01", 2012, 36))
+    assert len(daily) == 14
+    assert (daily["slot"] == 36).all()
+    assert (daily["peak_kwh"] == 6.0).all()
+    assert (daily["season"] == "winter").all()
+
+
+def test_a_short_day_is_left_out():
+    frame = _days("N01", 2012, 36)
+    short = frame[
+        ~(
+            (frame["timestamp"].dt.date == pd.Timestamp("2012-01-04").date())
+            & (frame["timestamp"].dt.hour >= 12)
+        )
+    ]
+    assert len(daily_peaks(short)) == 13
+
+
+def test_december_counts_towards_the_following_winter():
+    stamps = pd.date_range("2012-12-03", periods=48, freq="30min")
+    december = pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N01", "demand_kwh": np.arange(48.0)})
+    assert daily_peaks(december)["season_year"].tolist() == [2013]
