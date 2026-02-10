@@ -36,3 +36,14 @@ def _published(
         frame.loc[rows, "kw_per_ev"] = np.roll(frame.loc[rows, "kw_per_ev"].to_numpy(), -shift_slots) * scale
     frame["source"] = source
     return frame
+
+
+def test_profile_metrics_find_peak_slot_size_and_energy():
+    power = np.zeros(48)
+    power[36] = 4.0
+    power[37] = 2.0
+    profile = pd.DataFrame({"day_type": "weekday", "half_hour": range(48), "kw_per_ev": power})
+    metrics = profile_metrics(profile).iloc[0]
+    assert metrics["peak_slot"] == 36
+    assert metrics["peak_kw"] == 4.0
+    assert metrics["daily_kwh"] == pytest.approx(3.0)
