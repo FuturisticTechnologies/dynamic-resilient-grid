@@ -163,3 +163,33 @@ def record_differences(comparison: pd.DataFrame, cfg: EVConfig | None = None) ->
         likely_cause(m, d, cfg) for m, d in zip(outside["metric"], outside["difference"])
     ]
     return outside.reset_index(drop=True)
+
+
+def write_ev_validation_report(
+    published: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    config: EVConfig | None = None,
+    run_report: str | Path | None = None,
+    start: str = "2013-01-07",
+    days: int = 28,
+    **model_kwargs: Any,
+) -> dict[str, Any]:
+    """Model the profile, compare it with ``published`` and write the tables and run report section."""
+    cfg = config or EVConfig()
+    reference = load_published_profile(published)
+    modelled = modelled_profile(cfg, start=start, days=days, **model_kwargs)
+    comparison = compare_profiles(modelled, reference)
+    differences = record_differences(comparison, cfg)
+    write_report_table(comparison, report_dir, "ev_profile_comparison")
+    write_report_table(differences, report_dir, "ev_profile_differences")
+    end = (pd.Timestamp(start) + pd.Timedelta(days=days - 1)).date().isoformat()
+    summary = {
+        "reference": sorted(reference["source"].astype(str).unique().tolist()),
+        "tolerances": TOLERANCES,
+        "differences_above_tolerance": len(differences),
+        "causes": differences["likely_cause"].tolist(),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "ev_profile_validation", summary, {"start": start, "end": end})
+    return {"modelled": modelled, "comparison": comparison, "differences": differences, "summary": summary}
