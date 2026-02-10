@@ -43,6 +43,18 @@
         "queryType": 0,
         "visualization": "barchart"
       }
+    },
+    {
+      "type": 3,
+      "name": "endpoint",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppAvailabilityResults | where TimeGenerated > ago(24h) | summarize Available = avg(todouble(Success)) * 100 by Name, bin(TimeGenerated, 1h) | render timechart",
+        "size": 0,
+        "title": "Endpoint health (availability %)",
+        "queryType": 0,
+        "visualization": "timechart"
+      }
     }
   ],
   "fallbackResourceIds": [],
