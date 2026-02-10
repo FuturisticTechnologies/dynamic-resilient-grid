@@ -71,3 +71,20 @@ def modelled_profile(
         }
     )
     return frame.groupby(["day_type", "half_hour"], as_index=False)["kw_per_ev"].mean()
+
+
+def profile_metrics(profile: pd.DataFrame) -> pd.DataFrame:
+    """Peak slot, peak power and daily energy for each day type."""
+    rows = []
+    for day_type, part in profile.groupby("day_type"):
+        part = part.sort_values("half_hour")
+        power = part["kw_per_ev"].to_numpy(dtype=float)
+        rows.append(
+            {
+                "day_type": day_type,
+                "peak_slot": int(part["half_hour"].to_numpy()[power.argmax()]),
+                "peak_kw": float(power.max()),
+                "daily_kwh": float(power.sum() * HOURS_PER_PERIOD),
+            }
+        )
+    return pd.DataFrame(rows)
