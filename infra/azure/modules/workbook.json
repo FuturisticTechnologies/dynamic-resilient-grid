@@ -19,6 +19,30 @@
         "queryType": 0,
         "visualization": "timechart"
       }
+    },
+    {
+      "type": 3,
+      "name": "coldstarts",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppSystemLogs_CL | where TimeGenerated > ago(24h) | where Reason_s == \"ContainerStarted\" | summarize Starts = count() by ContainerAppName_s, bin(TimeGenerated, 1h) | render timechart",
+        "size": 0,
+        "title": "Container starts (cold starts) by app",
+        "queryType": 0,
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 3,
+      "name": "jobs",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "ContainerAppSystemLogs_CL | where TimeGenerated > ago(14d) | where ContainerJobName_s != \"\" | where Reason_s in (\"JobStarted\", \"JobCompleted\", \"JobFailed\") | summarize Runs = count() by Reason_s, bin(TimeGenerated, 1d)",
+        "size": 0,
+        "title": "Nightly job runs (14 days)",
+        "queryType": 0,
+        "visualization": "barchart"
+      }
     }
   ],
   "fallbackResourceIds": [],
