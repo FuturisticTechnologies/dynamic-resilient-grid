@@ -103,8 +103,10 @@ def compare_profiles(
     rows = []
     for row in both.itertuples(index=False):
         model_minutes, pub_minutes = row.peak_slot_model * 30.0, row.peak_slot_pub * 30.0
+        # shortest way round the clock, so 23:30 against 00:30 is one hour and not 23
+        clock_difference = (model_minutes - pub_minutes + 720.0) % 1440.0 - 720.0
         measures = {
-            "peak_time_minutes": (model_minutes, pub_minutes, model_minutes - pub_minutes),
+            "peak_time_minutes": (model_minutes, pub_minutes, clock_difference),
             "peak_size_pct": (
                 row.peak_kw_model,
                 row.peak_kw_pub,
