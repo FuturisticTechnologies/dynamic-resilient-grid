@@ -129,3 +129,27 @@ def compare_profiles(
                 }
             )
     return pd.DataFrame(rows)
+
+
+def likely_cause(metric: str, difference: float, cfg: EVConfig) -> str:
+    """The model setting that most plausibly explains a difference of this sign."""
+    later = difference > 0
+    if metric == "peak_time_minutes":
+        side = "later" if later else "earlier"
+        return (
+            f"modelled plug-in is {side} than published: the weekday arrival mean of "
+            f"{cfg.weekday_arrival_mean_h:g} h may be too {'late' if later else 'early'}"
+        )
+    if metric == "peak_size_pct":
+        if later:
+            return (
+                f"modelled peak is higher: {cfg.charger_kw:g} kW chargers started on arrival bunch demand more "
+                "than a published fleet with slower chargers or managed charging"
+            )
+        return "modelled peak is lower: arrivals are spread wider than the published fleet or chargers are slower"
+    energy = (
+        f"{ev_daily_kwh(cfg):.1f} kWh per EV per day from {cfg.annual_miles:g} miles a year "
+        f"at {cfg.miles_per_kwh:g} miles per kWh"
+    )
+    side = "above" if later else "below"
+    return f"session energy ({energy}) is {side} the energy the published profile implies"
