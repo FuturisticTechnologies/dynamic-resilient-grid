@@ -7,6 +7,18 @@
         "json": "## DRG operations\nAPI latency and errors, cold starts, nightly job runs and endpoint health. Retention is 30 days (DRG-175)."
       },
       "name": "heading"
+    },
+    {
+      "type": 3,
+      "name": "latency",
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "AppRequests | where TimeGenerated > ago(24h) | summarize P95ms = percentile(DurationMs, 95), Requests = count(), Errors = countif(toint(ResultCode) >= 500) by bin(TimeGenerated, 1h) | render timechart",
+        "size": 0,
+        "title": "API latency and errors (24h)",
+        "queryType": 0,
+        "visualization": "timechart"
+      }
     }
   ],
   "fallbackResourceIds": [],
