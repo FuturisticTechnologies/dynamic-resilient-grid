@@ -1,0 +1,14 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## DRG operations\nAPI latency and errors, cold starts, nightly job runs and endpoint health. Retention is 30 days (DRG-175)."
+      },
+      "name": "heading"
+    }
+  ],
+  "fallbackResourceIds": [],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}
