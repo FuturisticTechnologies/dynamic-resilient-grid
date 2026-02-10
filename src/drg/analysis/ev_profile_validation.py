@@ -153,3 +153,13 @@ def likely_cause(metric: str, difference: float, cfg: EVConfig) -> str:
     )
     side = "above" if later else "below"
     return f"session energy ({energy}) is {side} the energy the published profile implies"
+
+
+def record_differences(comparison: pd.DataFrame, cfg: EVConfig | None = None) -> pd.DataFrame:
+    """Rows outside tolerance, each with the likely cause."""
+    cfg = cfg or EVConfig()
+    outside = comparison[~comparison["within_tolerance"]].copy()
+    outside["likely_cause"] = [
+        likely_cause(m, d, cfg) for m, d in zip(outside["metric"], outside["difference"])
+    ]
+    return outside.reset_index(drop=True)
