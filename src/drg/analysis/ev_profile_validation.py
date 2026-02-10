@@ -88,3 +88,44 @@ def profile_metrics(profile: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def compare_profiles(
+    modelled: pd.DataFrame, published: pd.DataFrame, tolerances: dict[str, float] | None = None
+) -> pd.DataFrame:
+    """One row per day type and metric with the difference and whether it is within tolerance."""
+    limits = {**TOLERANCES, **(tolerances or {})}
+    both = profile_metrics(modelled).merge(
+        profile_metrics(published), on="day_type", suffixes=("_model", "_pub")
+    )
+    if both.empty:
+        raise ValueError("the modelled and published profiles share no day type")
+    rows = []
+    for row in both.itertuples(index=False):
+        model_minutes, pub_minutes = row.peak_slot_model * 30.0, row.peak_slot_pub * 30.0
+        measures = {
+            "peak_time_minutes": (model_minutes, pub_minutes, model_minutes - pub_minutes),
+            "peak_size_pct": (
+                row.peak_kw_model,
+                row.peak_kw_pub,
+                100.0 * (row.peak_kw_model / row.peak_kw_pub - 1.0),
+            ),
+            "daily_energy_pct": (
+                row.daily_kwh_model,
+                row.daily_kwh_pub,
+                100.0 * (row.daily_kwh_model / row.daily_kwh_pub - 1.0),
+            ),
+        }
+        for metric, (model_value, pub_value, difference) in measures.items():
+            rows.append(
+                {
+                    "day_type": row.day_type,
+                    "metric": metric,
+                    "modelled": model_value,
+                    "published": pub_value,
+                    "difference": difference,
+                    "tolerance": limits[metric],
+                    "within_tolerance": abs(difference) <= limits[metric],
+                }
+            )
+    return pd.DataFrame(rows)
