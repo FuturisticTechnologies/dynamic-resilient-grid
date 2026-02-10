@@ -173,6 +173,7 @@ def write_ev_validation_report(
     *,
     config: EVConfig | None = None,
     run_report: str | Path | None = None,
+    tolerances: dict[str, float] | None = None,
     start: str = "2013-01-07",
     days: int = 28,
     **model_kwargs: Any,
@@ -181,14 +182,14 @@ def write_ev_validation_report(
     cfg = config or EVConfig()
     reference = load_published_profile(published)
     modelled = modelled_profile(cfg, start=start, days=days, **model_kwargs)
-    comparison = compare_profiles(modelled, reference)
+    comparison = compare_profiles(modelled, reference, tolerances)
     differences = record_differences(comparison, cfg)
     write_report_table(comparison, report_dir, "ev_profile_comparison")
     write_report_table(differences, report_dir, "ev_profile_differences")
     end = (pd.Timestamp(start) + pd.Timedelta(days=days - 1)).date().isoformat()
     summary = {
         "reference": sorted(reference["source"].astype(str).unique().tolist()),
-        "tolerances": TOLERANCES,
+        "tolerances": {**TOLERANCES, **(tolerances or {})},
         "differences_above_tolerance": len(differences),
         "causes": differences["likely_cause"].tolist(),
     }
