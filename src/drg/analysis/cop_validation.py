@@ -1,0 +1,36 @@
+"""Heat-pump COP curve validation against the observed temperature response (DRG-220).
+
+The configured COP curve decides how much electricity a heat pump draws at each
+outdoor temperature (``cop_reference / COP(temperature)``, see
+``drg.simulation.household``). This module takes an observed series of outdoor
+temperature and heat-pump electrical load per unit, works out the load the
+configured curve would give at the same temperatures and times of day, and
+reports the gap by temperature band.
+
+Bands with few days of observations say little about the curve, so each band also
+carries its support, and the least supported heating band is named.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+from drg.config import Config
+from drg.simulation.electrification import HeatPumpConfig
+from drg.simulation.household import cop_draw_factor, heat_pump_shape, heating_degrees
+
+# outdoor temperature bands in degrees C, each closed on the left and open on the right
+BAND_EDGES = (-10.0, -5.0, 0.0, 5.0, 10.0, 15.0, 20.0)
+# a band needs at least this many distinct days of observations to count as supported
+MIN_DAYS_SUPPORTED = 10
+REQUIRED = ("timestamp", "temperature_c", "hp_kw")
+
+
+def band_labels(edges: tuple[float, ...] = BAND_EDGES) -> list[str]:
+    """Readable labels such as ``[-5, 0)`` for consecutive edges."""
+    return [f"[{lo:g}, {hi:g})" for lo, hi in zip(edges[:-1], edges[1:])]
