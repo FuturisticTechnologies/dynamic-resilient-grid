@@ -145,10 +145,12 @@ def likely_cause(metric: str, difference: float, cfg: EVConfig) -> str:
     if metric == "peak_size_pct":
         if later:
             return (
-                f"modelled peak is higher: {cfg.charger_kw:g} kW chargers started on arrival bunch demand more "
-                "than a published fleet with slower chargers or managed charging"
+                f"modelled peak is higher: {cfg.charger_kw:g} kW chargers started on arrival bunch "
+                "demand more than a published fleet with slower chargers or managed charging"
             )
-        return "modelled peak is lower: arrivals are spread wider than the published fleet or chargers are slower"
+        return (
+            "modelled peak is lower: arrivals spread wider than the published fleet, or chargers are slower"
+        )
     energy = (
         f"{ev_daily_kwh(cfg):.1f} kWh per EV per day from {cfg.annual_miles:g} miles a year "
         f"at {cfg.miles_per_kwh:g} miles per kWh"
