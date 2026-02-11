@@ -106,3 +106,24 @@ def test_tolerance_can_be_widened():
     published = load_published_profile(_published(shift_slots=6))
     comparison = compare_profiles(_modelled(), published, {"peak_time_minutes": 240.0})
     assert comparison[comparison["metric"] == "peak_time_minutes"]["within_tolerance"].all()
+
+
+def test_cause_names_the_setting_behind_the_difference():
+    cfg = EVConfig(weekday_arrival_mean_h=19.0, charger_kw=11.0)
+    assert "19 h" in likely_cause("peak_time_minutes", 90.0, cfg)
+    assert "11 kW" in likely_cause("peak_size_pct", 30.0, cfg)
+    assert "miles a year" in likely_cause("daily_energy_pct", -20.0, cfg)
+
+
+def test_peak_time_difference_goes_the_short_way_round_midnight():
+    published = _published()
+    model = _modelled().copy()
+    model.loc[model["day_type"] == "weekday", "kw_per_ev"] = 0.0
+    model.loc[(model["day_type"] == "weekday") & (model["half_hour"] == 47), "kw_per_ev"] = 3.0
+    published.loc[published["day_type"] == "weekday", "kw_per_ev"] = 0.0
+    published.loc[(published["day_type"] == "weekday") & (published["half_hour"] == 1), "kw_per_ev"] = 3.0
+    comparison = compare_profiles(model, load_published_profile(published))
+    row = comparison[
+        (comparison["day_type"] == "weekday") & (comparison["metric"] == "peak_time_minutes")
+    ].iloc[0]
+    assert row["difference"] == pytest.approx(-60.0)
