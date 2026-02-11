@@ -86,3 +86,23 @@ def test_identical_profile_is_within_every_tolerance():
     assert comparison["within_tolerance"].all()
     assert comparison["difference"].abs().max() == pytest.approx(0.0)
     assert len(comparison) == 6  # two day types, three metrics
+
+
+def test_difference_above_tolerance_is_recorded_with_a_cause():
+    published = load_published_profile(_published(shift_slots=6, scale=0.5))
+    comparison = compare_profiles(_modelled(), published)
+    row = comparison[
+        (comparison["day_type"] == "weekday") & (comparison["metric"] == "peak_time_minutes")
+    ].iloc[0]
+    assert row["difference"] == pytest.approx(180.0)
+    assert not row["within_tolerance"]
+    recorded = record_differences(comparison)
+    assert len(recorded) == 6
+    assert recorded["likely_cause"].str.len().gt(20).all()
+    assert recorded["likely_cause"].str.contains("later than published").any()
+
+
+def test_tolerance_can_be_widened():
+    published = load_published_profile(_published(shift_slots=6))
+    comparison = compare_profiles(_modelled(), published, {"peak_time_minutes": 240.0})
+    assert comparison[comparison["metric"] == "peak_time_minutes"]["within_tolerance"].all()
