@@ -127,3 +127,13 @@ def test_peak_time_difference_goes_the_short_way_round_midnight():
         (comparison["day_type"] == "weekday") & (comparison["metric"] == "peak_time_minutes")
     ].iloc[0]
     assert row["difference"] == pytest.approx(-60.0)
+
+
+def test_report_names_the_reference_and_counts_the_differences(tmp_path):
+    write_ev_validation_report(_published(shift_slots=6), tmp_path, n_households=200, days=14, seed=5)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["ev_profile_validation"]
+    assert section["reference"] == ["test reference, 2024"]
+    assert section["differences_above_tolerance"] >= 2
+    assert section["data_period"] == {"start": "2013-01-07", "end": "2013-01-20"}
+    assert (tmp_path / "ev_profile_differences.csv").exists()
+    assert len(section["causes"]) == section["differences_above_tolerance"]
