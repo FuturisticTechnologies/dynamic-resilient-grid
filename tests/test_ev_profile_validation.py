@@ -47,3 +47,22 @@ def test_profile_metrics_find_peak_slot_size_and_energy():
     assert metrics["peak_slot"] == 36
     assert metrics["peak_kw"] == 4.0
     assert metrics["daily_kwh"] == pytest.approx(3.0)
+
+
+def test_published_profile_needs_every_half_hour_and_a_source():
+    good = _published()
+    assert len(load_published_profile(good)) == len(good)
+    with pytest.raises(ValueError, match="half-hour"):
+        load_published_profile(good.iloc[1:])
+    with pytest.raises(ValueError, match="source"):
+        load_published_profile(good.assign(source=""))
+    with pytest.raises(ValueError, match="missing"):
+        load_published_profile(good.drop(columns=["source"]))
+    with pytest.raises(ValueError, match="negative"):
+        load_published_profile(good.assign(kw_per_ev=-1.0))
+
+
+def test_published_profile_can_be_read_from_csv(tmp_path):
+    path = tmp_path / "published.csv"
+    _published().to_csv(path, index=False)
+    assert load_published_profile(path)["source"].iloc[0] == "test reference, 2024"
