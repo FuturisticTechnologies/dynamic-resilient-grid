@@ -79,3 +79,10 @@ def test_modelled_profile_has_both_day_types_and_the_configured_energy():
 def test_an_empty_fleet_is_rejected():
     with pytest.raises(ValueError, match="no EVs"):
         modelled_profile(n_households=10, adoption=0.0)
+
+
+def test_identical_profile_is_within_every_tolerance():
+    comparison = compare_profiles(_modelled(), load_published_profile(_published()))
+    assert comparison["within_tolerance"].all()
+    assert comparison["difference"].abs().max() == pytest.approx(0.0)
+    assert len(comparison) == 6  # two day types, three metrics
