@@ -66,3 +66,16 @@ def test_published_profile_can_be_read_from_csv(tmp_path):
     path = tmp_path / "published.csv"
     _published().to_csv(path, index=False)
     assert load_published_profile(path)["source"].iloc[0] == "test reference, 2024"
+
+
+def test_modelled_profile_has_both_day_types_and_the_configured_energy():
+    profile = _modelled()
+    assert set(profile["day_type"]) == {"weekday", "weekend"}
+    assert profile.groupby("day_type").size().eq(48).all()
+    daily = profile_metrics(profile)["daily_kwh"]
+    assert daily.between(3.0, 8.0).all()  # about 5 kWh per EV per day at 6,800 miles a year
+
+
+def test_an_empty_fleet_is_rejected():
+    with pytest.raises(ValueError, match="no EVs"):
+        modelled_profile(n_households=10, adoption=0.0)
