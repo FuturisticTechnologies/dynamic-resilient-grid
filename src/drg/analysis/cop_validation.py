@@ -124,3 +124,8 @@ def least_supported_band(table: pd.DataFrame) -> dict[str, Any]:
         "n": int(worst["n"]),
         "supported": bool(worst["supported"]),
     }
+
+
+def configured_heat_pump(cfg: Config) -> HeatPumpConfig:
+    """The heat-pump settings the scenarios use, including the COP curve from the equipment profile."""
+    return HeatPumpConfig.from_config(cfg.electrification["heat_pump"])
