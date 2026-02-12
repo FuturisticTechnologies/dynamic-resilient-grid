@@ -41,3 +41,18 @@ def assign_bands(temperature_c: np.ndarray, edges: tuple[float, ...] = BAND_EDGE
     return pd.cut(
         np.asarray(temperature_c, dtype=float), bins=list(edges), labels=band_labels(edges), right=False
     )
+
+
+def expected_kw(frame: pd.DataFrame, cfg: HeatPumpConfig) -> np.ndarray:
+    """Load per unit (kW) the configured settings give at each row's temperature and time of day."""
+    stamps = pd.DatetimeIndex(pd.to_datetime(frame["timestamp"]))
+    temperature = frame["temperature_c"].to_numpy(dtype=float)
+    hours = (stamps.hour + stamps.minute / 60.0).to_numpy(dtype=float)
+    degrees = heating_degrees(stamps, temperature, cfg.base_temperature_c)
+    raw = (
+        cfg.kw_per_degree
+        * degrees
+        * heat_pump_shape(hours, cfg)
+        * cop_draw_factor(temperature, cfg, len(frame))
+    )
+    return np.clip(raw, 0.0, cfg.rated_kw) * float(cfg.diversity_factor)
