@@ -77,8 +77,13 @@ def observed_vs_curve(
         observed_kw=("hp_kw", "mean"),
         expected_kw=("expected_kw", "mean"),
     )
+    # every band stays in the table; one with no observations has zero days of support
+    table.index = table.index.astype(str)
+    table = table.reindex(band_labels(edges)).rename_axis("band")
+    table[["n", "n_days"]] = table[["n", "n_days"]].fillna(0).astype(int)
+    table["lower_c"] = list(edges[:-1])
+    table["upper_c"] = list(edges[1:])
     table = table.reset_index()
-    table["band"] = table["band"].astype(str)
     table["gap_kw"] = table["observed_kw"] - table["expected_kw"]
     table["gap_pct"] = 100.0 * table["gap_kw"] / table["expected_kw"].where(table["expected_kw"] > 0)
     return table
