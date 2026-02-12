@@ -56,3 +56,29 @@ def expected_kw(frame: pd.DataFrame, cfg: HeatPumpConfig) -> np.ndarray:
         * cop_draw_factor(temperature, cfg, len(frame))
     )
     return np.clip(raw, 0.0, cfg.rated_kw) * float(cfg.diversity_factor)
+
+
+def observed_vs_curve(
+    observed: pd.DataFrame, cfg: HeatPumpConfig, edges: tuple[float, ...] = BAND_EDGES
+) -> pd.DataFrame:
+    """Observed and expected mean load per band, with the gap in kW and in percent of expected."""
+    missing = [c for c in REQUIRED if c not in observed.columns]
+    if missing:
+        raise ValueError(f"observed series is missing {missing}")
+    frame = observed.dropna(subset=["temperature_c", "hp_kw"]).copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    frame["expected_kw"] = expected_kw(frame, cfg)
+    frame["band"] = assign_bands(frame["temperature_c"].to_numpy(), edges)
+    frame["date"] = frame["timestamp"].dt.normalize()
+    table = frame.groupby("band", observed=True).agg(
+        n=("hp_kw", "size"),
+        n_days=("date", "nunique"),
+        mean_temp_c=("temperature_c", "mean"),
+        observed_kw=("hp_kw", "mean"),
+        expected_kw=("expected_kw", "mean"),
+    )
+    table = table.reset_index()
+    table["band"] = table["band"].astype(str)
+    table["gap_kw"] = table["observed_kw"] - table["expected_kw"]
+    table["gap_pct"] = 100.0 * table["gap_kw"] / table["expected_kw"].where(table["expected_kw"] > 0)
+    return table
