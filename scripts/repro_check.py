@@ -41,3 +41,22 @@ def normalise(obj):
 def report_hash(path: Path) -> str:
     payload = json.dumps(normalise(json.loads(path.read_text(encoding="utf-8"))), sort_keys=True)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+KEY_OUTPUTS = {
+    "reports/run_report.json": report_hash,
+    "reports/model_metrics.json": report_hash,
+    "reports/sensitivity_grid.parquet": sha256_file,
+}
+
+
+def compare(run_a: Path, run_b: Path) -> list[str]:
+    """Return one line per key output that is missing or differs between the runs."""
+    problems: list[str] = []
+    for rel, hasher in KEY_OUTPUTS.items():
+        a, b = run_a / rel, run_b / rel
+        if not a.exists() or not b.exists():
+            problems.append(f"{rel}: missing in run {'A' if not a.exists() else 'B'}")
+        elif hasher(a) != hasher(b):
+            problems.append(f"{rel}: differs between runs")
+    return problems
