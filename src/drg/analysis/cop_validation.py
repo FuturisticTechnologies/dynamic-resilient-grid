@@ -34,3 +34,10 @@ REQUIRED = ("timestamp", "temperature_c", "hp_kw")
 def band_labels(edges: tuple[float, ...] = BAND_EDGES) -> list[str]:
     """Readable labels such as ``[-5, 0)`` for consecutive edges."""
     return [f"[{lo:g}, {hi:g})" for lo, hi in zip(edges[:-1], edges[1:])]
+
+
+def assign_bands(temperature_c: np.ndarray, edges: tuple[float, ...] = BAND_EDGES) -> pd.Categorical:
+    """Band label for each temperature; a value outside every band is missing."""
+    return pd.cut(
+        np.asarray(temperature_c, dtype=float), bins=list(edges), labels=band_labels(edges), right=False
+    )
