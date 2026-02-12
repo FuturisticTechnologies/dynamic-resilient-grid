@@ -110,3 +110,17 @@ def add_support(
         heating_band=(table["lower_c"] + table["upper_c"]) / 2.0 < cfg.base_temperature_c,
         supported=table["n_days"] >= minimum_days,
     )
+
+
+def least_supported_band(table: pd.DataFrame) -> dict[str, Any]:
+    """The heating band with the fewest days of observations (a band with none comes first)."""
+    heating = table[table["heating_band"]]
+    if heating.empty:
+        raise ValueError("the table has no heating band")
+    worst = heating.sort_values(["n_days", "n"], kind="mergesort").iloc[0]
+    return {
+        "band": str(worst["band"]),
+        "n_days": int(worst["n_days"]),
+        "n": int(worst["n"]),
+        "supported": bool(worst["supported"]),
+    }
