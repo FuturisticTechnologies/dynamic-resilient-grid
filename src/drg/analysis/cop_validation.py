@@ -100,3 +100,13 @@ def implied_cop(table: pd.DataFrame, cfg: HeatPumpConfig) -> pd.DataFrame:
     usable = (table["observed_kw"] > 0) & (table["expected_kw"] > 0)
     implied = curve * table["expected_kw"] / table["observed_kw"].where(usable)
     return table.assign(curve_cop=curve, implied_cop=implied.where(usable))
+
+
+def add_support(
+    table: pd.DataFrame, cfg: HeatPumpConfig, minimum_days: int = MIN_DAYS_SUPPORTED
+) -> pd.DataFrame:
+    """Mark heating bands (centred below the heating base temperature) and whether each is supported."""
+    return table.assign(
+        heating_band=(table["lower_c"] + table["upper_c"]) / 2.0 < cfg.base_temperature_c,
+        supported=table["n_days"] >= minimum_days,
+    )
