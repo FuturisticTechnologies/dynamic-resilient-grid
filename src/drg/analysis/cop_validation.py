@@ -82,3 +82,16 @@ def observed_vs_curve(
     table["gap_kw"] = table["observed_kw"] - table["expected_kw"]
     table["gap_pct"] = 100.0 * table["gap_kw"] / table["expected_kw"].where(table["expected_kw"] > 0)
     return table
+
+
+def implied_cop(table: pd.DataFrame, cfg: HeatPumpConfig) -> pd.DataFrame:
+    """Add the configured COP at each band's mean temperature and the COP the observed load implies.
+
+    Draw scales with ``1 / COP``, so a band that draws more than expected has a lower
+    implied COP. The value is only meaningful where the unit is not at its rating.
+    """
+    temps, cops = zip(*cfg.cop_curve) if cfg.cop_curve else ((-60.0, 60.0), (cfg.cop_reference,) * 2)
+    curve = np.interp(table["mean_temp_c"].to_numpy(dtype=float), temps, cops)
+    usable = (table["observed_kw"] > 0) & (table["expected_kw"] > 0)
+    implied = curve * table["expected_kw"] / table["observed_kw"].where(usable)
+    return table.assign(curve_cop=curve, implied_cop=implied.where(usable))
