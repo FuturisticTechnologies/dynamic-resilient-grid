@@ -129,3 +129,29 @@ def least_supported_band(table: pd.DataFrame) -> dict[str, Any]:
 def configured_heat_pump(cfg: Config) -> HeatPumpConfig:
     """The heat-pump settings the scenarios use, including the COP curve from the equipment profile."""
     return HeatPumpConfig.from_config(cfg.electrification["heat_pump"])
+
+
+def write_cop_report(
+    observed: pd.DataFrame,
+    cfg: HeatPumpConfig,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    edges: tuple[float, ...] = BAND_EDGES,
+    minimum_days: int = MIN_DAYS_SUPPORTED,
+) -> dict[str, Any]:
+    """Write the gap by temperature band and add the findings to ``run_report.json``."""
+    table = add_support(implied_cop(observed_vs_curve(observed, cfg, edges), cfg), cfg, minimum_days)
+    write_report_table(table, report_dir, "cop_validation_by_band")
+    heating = table[table["heating_band"]]
+    summary = {
+        "gap_pct_by_band": {
+            b: None if pd.isna(g) else round(float(g), 2) for b, g in zip(table["band"], table["gap_pct"])
+        },
+        "least_supported_band": least_supported_band(table),
+        "unsupported_heating_bands": heating.loc[~heating["supported"], "band"].tolist(),
+        "minimum_days": minimum_days,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "cop_validation", summary, data_period(observed))
+    return {"table": table, "summary": summary}
