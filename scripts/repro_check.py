@@ -69,3 +69,46 @@ def runtime_problems(runtimes: dict[str, float], limit: float = RUNTIME_LIMIT_S)
         for label, seconds in runtimes.items()
         if seconds > limit
     ]
+
+
+def run_once(label: str, out: Path) -> float:
+    """Run the pipeline into out/<label> and return the wall-clock seconds it took."""
+    base = out / label
+    env = {
+        **os.environ,
+        "DRG_DATA_DIR": str(base / "data"),
+        "DRG_ARTIFACT_DIR": str(base / "artifacts"),
+        "MPLBACKEND": "Agg",
+    }
+    started = time.monotonic()
+    subprocess.run(RUN_COMMAND, check=True, env=env)
+    return time.monotonic() - started
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run the pipeline twice and compare the outputs")
+    parser.add_argument("--out", default="artifacts/repro", help="Folder for both runs and the summary")
+    args = parser.parse_args(argv)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    runtimes = {"run A": run_once("run_a", out), "run B": run_once("run_b", out)}
+    differences = compare(out / "run_a" / "artifacts", out / "run_b" / "artifacts")
+    slow = runtime_problems(runtimes)
+
+    summary = {
+        "runtimes_seconds": runtimes,
+        "runtime_limit_seconds": RUNTIME_LIMIT_S,
+        "differences": differences,
+        "over_limit": slow,
+        "passed": not differences and not slow,
+    }
+    (out / "repro_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    for line in differences + slow:
+        print(f"FAIL {line}")
+    print("reproducibility: PASSED" if summary["passed"] else "reproducibility: FAILED")
+    return 0 if summary["passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
