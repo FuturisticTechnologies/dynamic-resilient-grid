@@ -97,3 +97,20 @@ def test_bands_without_data_are_listed_and_unsupported():
 def test_least_supported_band_is_the_coldest_one_with_no_data():
     table = add_support(observed_vs_curve(_observed(), CONFIGURED), CONFIGURED)
     assert least_supported_band(table) == {"band": "[-10, -5)", "n_days": 0, "n": 0, "supported": False}
+
+
+def test_configured_heat_pump_reads_the_equipment_profile(cfg):
+    hp = configured_heat_pump(cfg)
+    assert hp.rated_kw == cfg.electrification["heat_pump"]["rated_kw"]
+    assert hp.cop_curve is not None
+
+
+def test_report_records_the_gap_the_weak_band_and_the_data_dates(tmp_path):
+    result = write_cop_report(_observed(), CONFIGURED, tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["cop_validation"]
+    assert section["gap_pct_by_band"]["[5, 10)"] == pytest.approx(50.0)
+    assert section["least_supported_band"]["band"] == "[-10, -5)"
+    assert "[-5, 0)" in section["unsupported_heating_bands"]
+    assert section["data_period"] == {"start": "2013-01-01", "end": "2013-02-09"}
+    assert (tmp_path / "cop_validation_by_band.csv").exists()
+    assert len(result["table"]) == 6
