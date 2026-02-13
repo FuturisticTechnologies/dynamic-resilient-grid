@@ -83,3 +83,17 @@ def test_implied_cop_recovers_the_observed_units_cop():
     assert table.loc["[5, 10)", "curve_cop"] == pytest.approx(3.0)
     assert table.loc["[5, 10)", "implied_cop"] == pytest.approx(2.0)
     assert table.loc["[10, 15)", "implied_cop"] == pytest.approx(2.0)
+
+
+def test_bands_without_data_are_listed_and_unsupported():
+    table = add_support(observed_vs_curve(_observed(), CONFIGURED), CONFIGURED).set_index("band")
+    assert len(table) == 6
+    assert table.loc["[-10, -5)", "n_days"] == 0
+    assert bool(table.loc["[-5, 0)", "supported"]) is False  # two cold days
+    assert bool(table.loc["[5, 10)", "supported"]) is True
+    assert bool(table.loc["[15, 20)", "heating_band"]) is False
+
+
+def test_least_supported_band_is_the_coldest_one_with_no_data():
+    table = add_support(observed_vs_curve(_observed(), CONFIGURED), CONFIGURED)
+    assert least_supported_band(table) == {"band": "[-10, -5)", "n_days": 0, "n": 0, "supported": False}
