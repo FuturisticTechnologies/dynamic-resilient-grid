@@ -60,3 +60,12 @@ def compare(run_a: Path, run_b: Path) -> list[str]:
         elif hasher(a) != hasher(b):
             problems.append(f"{rel}: differs between runs")
     return problems
+
+
+def runtime_problems(runtimes: dict[str, float], limit: float = RUNTIME_LIMIT_S) -> list[str]:
+    """Flag any run that took longer than the limit."""
+    return [
+        f"{label} took {seconds:.0f}s, over the {limit:.0f}s limit"
+        for label, seconds in runtimes.items()
+        if seconds > limit
+    ]
