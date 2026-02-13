@@ -142,7 +142,7 @@ def write_cop_report(
 ) -> dict[str, Any]:
     """Write the gap by temperature band and add the findings to ``run_report.json``."""
     table = add_support(implied_cop(observed_vs_curve(observed, cfg, edges), cfg), cfg, minimum_days)
-    write_report_table(table, report_dir, "cop_validation_by_band")
+    write_report_table(table.round(4), report_dir, "cop_validation_by_band")
     heating = table[table["heating_band"]]
     summary = {
         "gap_pct_by_band": {
