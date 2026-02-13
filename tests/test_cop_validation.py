@@ -76,3 +76,10 @@ def test_matching_curve_gives_no_gap():
 def test_missing_columns_are_reported():
     with pytest.raises(ValueError, match="hp_kw"):
         observed_vs_curve(_observed().drop(columns=["hp_kw"]), CONFIGURED)
+
+
+def test_implied_cop_recovers_the_observed_units_cop():
+    table = implied_cop(observed_vs_curve(_observed(), CONFIGURED), CONFIGURED).set_index("band")
+    assert table.loc["[5, 10)", "curve_cop"] == pytest.approx(3.0)
+    assert table.loc["[5, 10)", "implied_cop"] == pytest.approx(2.0)
+    assert table.loc["[10, 15)", "implied_cop"] == pytest.approx(2.0)
