@@ -46,3 +46,11 @@ supported heating band, the unsupported heating bands and the dates of the data.
   percentage gap is empty.
 * The shipped COP curve is flat at 3.0 (see `configs/equipment_profile.yaml`), so
   any temperature dependence in the observed series shows up as a gap.
+## Worked example
+
+With a flat configured COP of 3.0 and an observed unit that really runs at COP 2.0,
+the unit draws 1.5 times what the configuration expects in every band where it is
+not at its rating. The 5 to 10 C band then shows `gap_pct = 50` and
+`implied_cop = 2.0`. In the test fixture two cold days sit in the `[-5, 0)` band
+(unsupported) and the `[-10, -5)` band has no data at all, so the run report names
+`[-10, -5)` as the least supported heating band.
