@@ -33,3 +33,13 @@ def _observed(days: int = 40) -> pd.DataFrame:
     frame = pd.DataFrame({"timestamp": stamps, "temperature_c": temperature})
     frame["hp_kw"] = expected_kw(frame, TRUE_CURVE)
     return frame
+
+
+def test_band_labels_follow_the_edges():
+    assert band_labels((-5.0, 0.0, 5.0)) == ["[-5, 0)", "[0, 5)"]
+
+
+def test_temperatures_fall_in_left_closed_bands():
+    bands = assign_bands(np.array([-5.0, -0.1, 0.0, 14.9, 15.0, 25.0]))
+    assert bands[:5].tolist() == ["[-5, 0)", "[-5, 0)", "[0, 5)", "[10, 15)", "[15, 20)"]
+    assert pd.isna(bands[5])
