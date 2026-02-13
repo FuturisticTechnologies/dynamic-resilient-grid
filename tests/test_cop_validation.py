@@ -43,3 +43,19 @@ def test_temperatures_fall_in_left_closed_bands():
     bands = assign_bands(np.array([-5.0, -0.1, 0.0, 14.9, 15.0, 25.0]))
     assert bands[:5].tolist() == ["[-5, 0)", "[-5, 0)", "[0, 5)", "[10, 15)", "[15, 20)"]
     assert pd.isna(bands[5])
+
+
+def test_no_load_above_the_heating_base_temperature():
+    frame = pd.DataFrame(
+        {"timestamp": pd.date_range("2013-07-01", periods=48, freq="30min"), "temperature_c": 18.0}
+    )
+    assert expected_kw(frame, CONFIGURED).max() == 0.0
+
+
+def test_load_never_exceeds_the_rating_and_a_lower_cop_draws_more():
+    cold = pd.DataFrame(
+        {"timestamp": pd.date_range("2013-01-01", periods=48, freq="30min"), "temperature_c": -8.0}
+    )
+    assert expected_kw(cold, TRUE_CURVE).max() <= CONFIGURED.rated_kw * CONFIGURED.diversity_factor + 1e-9
+    mild = cold.assign(temperature_c=8.0)
+    assert expected_kw(mild, TRUE_CURVE).sum() == pytest.approx(1.5 * expected_kw(mild, CONFIGURED).sum())
