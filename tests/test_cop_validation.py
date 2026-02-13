@@ -59,3 +59,20 @@ def test_load_never_exceeds_the_rating_and_a_lower_cop_draws_more():
     assert expected_kw(cold, TRUE_CURVE).max() <= CONFIGURED.rated_kw * CONFIGURED.diversity_factor + 1e-9
     mild = cold.assign(temperature_c=8.0)
     assert expected_kw(mild, TRUE_CURVE).sum() == pytest.approx(1.5 * expected_kw(mild, CONFIGURED).sum())
+
+
+def test_gap_in_mild_bands_is_the_known_fifty_percent():
+    table = observed_vs_curve(_observed(), CONFIGURED).set_index("band")
+    assert table.loc["[5, 10)", "gap_pct"] == pytest.approx(50.0)
+    assert table.loc["[10, 15)", "gap_pct"] == pytest.approx(50.0)
+    assert table.loc["[5, 10)", "n_days"] == 18
+
+
+def test_matching_curve_gives_no_gap():
+    table = observed_vs_curve(_observed(), TRUE_CURVE).set_index("band")
+    assert table["gap_kw"].dropna().abs().max() == pytest.approx(0.0)
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="hp_kw"):
+        observed_vs_curve(_observed().drop(columns=["hp_kw"]), CONFIGURED)
