@@ -114,3 +114,12 @@ def test_report_records_the_gap_the_weak_band_and_the_data_dates(tmp_path):
     assert section["data_period"] == {"start": "2013-01-01", "end": "2013-02-09"}
     assert (tmp_path / "cop_validation_by_band.csv").exists()
     assert len(result["table"]) == 6
+
+
+def test_implied_cop_is_empty_above_the_heating_base_temperature():
+    frame = _observed()
+    frame.loc[frame.index[-96:], "temperature_c"] = 18.0
+    frame.loc[frame.index[-96:], "hp_kw"] = 0.0
+    table = implied_cop(observed_vs_curve(frame, CONFIGURED), CONFIGURED).set_index("band")
+    assert pd.isna(table.loc["[15, 20)", "implied_cop"])
+    assert pd.isna(table.loc["[15, 20)", "gap_pct"])
