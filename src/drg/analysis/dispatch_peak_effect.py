@@ -135,3 +135,21 @@ def peak_moves(daily: pd.DataFrame) -> pd.DataFrame:
     table["from_time"] = table["baseline_slot"].map(slot_to_clock)
     table["to_time"] = table["dispatched_slot"].map(slot_to_clock)
     return table[columns]
+
+
+def dispatch_footprint(paired: pd.DataFrame, tolerance: float = TOLERANCE_KWH) -> pd.DataFrame:
+    """How much of each neighbourhood's demand dispatch changed; ``no_difference`` marks none at all."""
+    changed = (paired["change_kwh"].abs() > tolerance).rename("changed")
+    table = (
+        paired.assign(changed=changed)
+        .groupby("neighbourhood_id", sort=True)
+        .agg(
+            half_hours=("changed", "size"),
+            half_hours_changed=("changed", "sum"),
+            max_abs_change_kwh=("change_kwh", lambda s: float(s.abs().max())),
+            net_change_kwh=("change_kwh", "sum"),
+        )
+        .reset_index()
+    )
+    table["no_difference"] = table["half_hours_changed"] == 0
+    return table
