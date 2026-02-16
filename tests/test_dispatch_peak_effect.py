@@ -6,7 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.dispatch_peak_effect import align_runs, peak_per_neighbourhood
+from drg.analysis.dispatch_peak_effect import (
+    align_runs,
+    daily_peak_effect,
+    peak_per_neighbourhood,
+)
 
 
 def _frame(nid: str, peak_slot: int, peak_kwh: float, others: dict[int, float] | None = None, days: int = 3):
@@ -67,3 +71,14 @@ def test_a_peak_that_moves_at_the_same_height_is_not_a_reduction():
     assert table.loc["N02", "reduction_kwh"] == 0.0
     assert bool(table.loc["N02", "peak_time_changed"])
     assert not bool(table.loc["N03", "peak_time_changed"])
+
+
+def test_each_day_is_classed():
+    daily = daily_peak_effect(align_runs(*_runs()))
+    assert len(daily) == 9
+    by_site = daily.groupby("neighbourhood_id")["effect"].agg(lambda s: set(s)).to_dict()
+    assert by_site == {"N01": {"fell"}, "N02": {"moved"}, "N03": {"unchanged"}}
+    n02 = daily[daily["neighbourhood_id"] == "N02"]
+    assert (n02["baseline_slot"] == 36).all()
+    assert (n02["dispatched_slot"] == 38).all()
+    assert n02["slot_moved"].all()
