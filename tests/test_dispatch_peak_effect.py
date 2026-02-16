@@ -82,3 +82,19 @@ def test_each_day_is_classed():
     assert (n02["baseline_slot"] == 36).all()
     assert (n02["dispatched_slot"] == 38).all()
     assert n02["slot_moved"].all()
+
+
+def test_rounding_noise_is_not_an_effect():
+    baseline, dispatched = _runs()
+    quiet = dispatched["neighbourhood_id"] == "N03"
+    dispatched.loc[quiet, "demand_kwh"] = dispatched.loc[quiet, "demand_kwh"] * (1 + 1e-12)
+    daily = daily_peak_effect(align_runs(baseline, dispatched))
+    assert set(daily.loc[daily["neighbourhood_id"] == "N03", "effect"]) == {"unchanged"}
+
+
+def test_a_higher_peak_with_dispatch_is_reported_as_a_rise():
+    baseline, dispatched = _runs()
+    raised = (dispatched["neighbourhood_id"] == "N03") & (dispatched["timestamp"].dt.hour == 18)
+    dispatched.loc[raised, "demand_kwh"] = 9.0
+    daily = daily_peak_effect(align_runs(baseline, dispatched))
+    assert set(daily.loc[daily["neighbourhood_id"] == "N03", "effect"]) == {"rose"}
