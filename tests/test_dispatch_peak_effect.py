@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,6 +14,8 @@ from drg.analysis.dispatch_peak_effect import (
     dispatch_footprint,
     peak_moves,
     peak_per_neighbourhood,
+    unmatched_half_hours,
+    write_dispatch_report,
 )
 
 
@@ -131,3 +135,35 @@ def test_footprint_lists_the_neighbourhood_where_nothing_changed():
     assert table.loc["N02", "half_hours_changed"] == 6
     assert table.loc["N02", "net_change_kwh"] == pytest.approx(9.0)
     assert table.loc["N03", "max_abs_change_kwh"] == 0.0
+
+
+def test_unmatched_half_hours_are_counted():
+    baseline, dispatched = _runs()
+    short = dispatched.iloc[1:].reset_index(drop=True)
+    assert unmatched_half_hours(baseline, short) == {"baseline_only": 1, "dispatched_only": 0}
+
+
+def test_report_writes_tables_and_the_run_report_section(tmp_path):
+    result = write_dispatch_report(*_runs(), tmp_path)
+    for name in (
+        "dispatch_peak_by_neighbourhood",
+        "dispatch_peak_by_day",
+        "dispatch_peak_moves",
+        "dispatch_footprint",
+    ):
+        assert (tmp_path / f"{name}.csv").exists()
+    section = json.loads((tmp_path / "run_report.json").read_text())["dispatch_peak_effect"]
+    assert section["data_period"] == {"start": "2013-03-04", "end": "2013-03-06"}
+    assert section["peak_reduction_kwh"] == {"N01": 2.0, "N02": 0.0, "N03": 0.0}
+    assert section["peak_reduction_pct"]["N01"] == 25.0
+    assert section["days_peak_moved"] == {"N01": 0, "N02": 3, "N03": 0}
+    assert section["no_difference"] == ["N03"]
+    assert result["summary"]["unmatched_half_hours"] == {"baseline_only": 0, "dispatched_only": 0}
+
+
+def test_report_keeps_other_sections_of_the_run_report(tmp_path):
+    (tmp_path / "run_report.json").write_text(json.dumps({"stress": {"n_events": 4}}))
+    write_dispatch_report(*_runs(), tmp_path)
+    report = json.loads((tmp_path / "run_report.json").read_text())
+    assert report["stress"] == {"n_events": 4}
+    assert "dispatch_peak_effect" in report
