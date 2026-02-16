@@ -9,6 +9,7 @@ import pytest
 from drg.analysis.dispatch_peak_effect import (
     align_runs,
     daily_peak_effect,
+    peak_moves,
     peak_per_neighbourhood,
 )
 
@@ -98,3 +99,24 @@ def test_a_higher_peak_with_dispatch_is_reported_as_a_rise():
     dispatched.loc[raised, "demand_kwh"] = 9.0
     daily = daily_peak_effect(align_runs(baseline, dispatched))
     assert set(daily.loc[daily["neighbourhood_id"] == "N03", "effect"]) == {"rose"}
+
+
+def test_moves_name_the_half_hours():
+    moves = peak_moves(daily_peak_effect(align_runs(*_runs())))
+    assert len(moves) == 1
+    row = moves.iloc[0]
+    assert (row["neighbourhood_id"], row["from_time"], row["to_time"], row["days"]) == (
+        "N02",
+        "18:00",
+        "19:00",
+        3,
+    )
+    assert row["first_date"] == pd.Timestamp("2013-03-04")
+    assert row["last_date"] == pd.Timestamp("2013-03-06")
+
+
+def test_no_moves_gives_an_empty_table_with_the_columns():
+    baseline, _ = _runs()
+    moves = peak_moves(daily_peak_effect(align_runs(baseline, baseline)))
+    assert moves.empty
+    assert "to_time" in moves.columns
