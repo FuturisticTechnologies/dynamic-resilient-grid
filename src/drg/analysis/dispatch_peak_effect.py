@@ -12,9 +12,13 @@ A half-hour *slot* runs from 0 (00:00) to 47 (23:30).
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pandas as pd
 
 from drg.analysis.peak_timing import slot_to_clock
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
 
 # a change smaller than this is rounding, not an effect of dispatch
 TOLERANCE_KWH = 0.01
@@ -153,3 +157,50 @@ def dispatch_footprint(paired: pd.DataFrame, tolerance: float = TOLERANCE_KWH) -
     )
     table["no_difference"] = table["half_hours_changed"] == 0
     return table
+
+
+def unmatched_half_hours(baseline: pd.DataFrame, dispatched: pd.DataFrame) -> dict[str, int]:
+    """Half-hours present in only one of the two runs; they are left out of every comparison."""
+    left = pd.MultiIndex.from_frame(_readings(baseline, "baseline")[KEYS])
+    right = pd.MultiIndex.from_frame(_readings(dispatched, "dispatched")[KEYS])
+    return {
+        "baseline_only": int((~left.isin(right)).sum()),
+        "dispatched_only": int((~right.isin(left)).sum()),
+    }
+
+
+def _by_neighbourhood(table: pd.DataFrame, column: str) -> dict[str, float | None]:
+    values = table.set_index("neighbourhood_id")[column]
+    return {str(nid): None if pd.isna(v) else round(float(v), 3) for nid, v in values.items()}
+
+
+def write_dispatch_report(
+    baseline: pd.DataFrame,
+    dispatched: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    tolerance: float = TOLERANCE_KWH,
+) -> dict[str, Any]:
+    """Write the tables as CSV and add the peak reduction per neighbourhood to the run report."""
+    paired = align_runs(baseline, dispatched)
+    peaks = peak_per_neighbourhood(paired, tolerance)
+    daily = daily_peak_effect(paired, tolerance)
+    moves = peak_moves(daily)
+    footprint = dispatch_footprint(paired, tolerance)
+    write_report_table(peaks, report_dir, "dispatch_peak_by_neighbourhood")
+    write_report_table(daily, report_dir, "dispatch_peak_by_day")
+    write_report_table(moves, report_dir, "dispatch_peak_moves")
+    write_report_table(footprint, report_dir, "dispatch_footprint")
+    moved_days = daily[daily["effect"] == "moved"].groupby("neighbourhood_id").size()
+    summary = {
+        "tolerance_kwh": tolerance,
+        "peak_reduction_kwh": _by_neighbourhood(peaks, "reduction_kwh"),
+        "peak_reduction_pct": _by_neighbourhood(peaks, "reduction_pct"),
+        "days_peak_moved": {str(n): int(moved_days.get(n, 0)) for n in peaks["neighbourhood_id"]},
+        "no_difference": footprint.loc[footprint["no_difference"], "neighbourhood_id"].astype(str).tolist(),
+        "unmatched_half_hours": unmatched_half_hours(baseline, dispatched),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "dispatch_peak_effect", summary, data_period(paired))
+    return {"peaks": peaks, "daily": daily, "moves": moves, "footprint": footprint, "summary": summary}
