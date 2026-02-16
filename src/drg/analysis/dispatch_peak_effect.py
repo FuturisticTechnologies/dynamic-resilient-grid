@@ -46,3 +46,38 @@ def align_runs(baseline: pd.DataFrame, dispatched: pd.DataFrame) -> pd.DataFrame
     paired["slot"] = paired["timestamp"].dt.hour * 2 + paired["timestamp"].dt.minute // 30
     paired["change_kwh"] = paired["dispatched_kwh"] - paired["baseline_kwh"]
     return paired.sort_values(KEYS).reset_index(drop=True)
+
+
+def _effect(reduction_kwh: float, tolerance: float) -> str:
+    if reduction_kwh > tolerance:
+        return "fell"
+    if reduction_kwh < -tolerance:
+        return "rose"
+    return "unchanged"
+
+
+def peak_per_neighbourhood(paired: pd.DataFrame, tolerance: float = TOLERANCE_KWH) -> pd.DataFrame:
+    """Highest half-hour of each neighbourhood with and without dispatch, and the reduction."""
+    rows = []
+    for nid, part in paired.groupby("neighbourhood_id", sort=True):
+        base = part.loc[part["baseline_kwh"].idxmax()]
+        disp = part.loc[part["dispatched_kwh"].idxmax()]
+        reduction = float(base["baseline_kwh"] - disp["dispatched_kwh"])
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "baseline_peak_kwh": float(base["baseline_kwh"]),
+                "baseline_peak_time": base["timestamp"],
+                "dispatched_peak_kwh": float(disp["dispatched_kwh"]),
+                "dispatched_peak_time": disp["timestamp"],
+                "peak_time_changed": bool(base["timestamp"] != disp["timestamp"]),
+                "reduction_kwh": reduction,
+                "reduction_pct": (
+                    reduction / float(base["baseline_kwh"]) * 100.0
+                    if base["baseline_kwh"] > 0
+                    else float("nan")
+                ),
+                "effect": _effect(reduction, tolerance),
+            }
+        )
+    return pd.DataFrame(rows)
