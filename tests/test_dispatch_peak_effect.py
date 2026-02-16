@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.dispatch_peak_effect import align_runs
+from drg.analysis.dispatch_peak_effect import align_runs, peak_per_neighbourhood
 
 
 def _frame(nid: str, peak_slot: int, peak_kwh: float, others: dict[int, float] | None = None, days: int = 3):
@@ -51,3 +51,19 @@ def test_align_rejects_runs_that_share_nothing():
     dispatched["timestamp"] = dispatched["timestamp"] + pd.Timedelta(days=365)
     with pytest.raises(ValueError, match="share no half-hours"):
         align_runs(baseline, dispatched)
+
+
+def test_peak_reduction_for_each_neighbourhood():
+    table = peak_per_neighbourhood(align_runs(*_runs())).set_index("neighbourhood_id")
+    assert table.loc["N01", "baseline_peak_kwh"] == 8.0
+    assert table.loc["N01", "dispatched_peak_kwh"] == 6.0
+    assert table.loc["N01", "reduction_kwh"] == 2.0
+    assert table.loc["N01", "reduction_pct"] == pytest.approx(25.0)
+    assert table["effect"].to_dict() == {"N01": "fell", "N02": "unchanged", "N03": "unchanged"}
+
+
+def test_a_peak_that_moves_at_the_same_height_is_not_a_reduction():
+    table = peak_per_neighbourhood(align_runs(*_runs())).set_index("neighbourhood_id")
+    assert table.loc["N02", "reduction_kwh"] == 0.0
+    assert bool(table.loc["N02", "peak_time_changed"])
+    assert not bool(table.loc["N03", "peak_time_changed"])
