@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from drg.analysis.peak_timing import slot_to_clock
+
 # a change smaller than this is rounding, not an effect of dispatch
 TOLERANCE_KWH = 0.01
 REQUIRED_COLUMNS = ("timestamp", "neighbourhood_id", "demand_kwh")
@@ -108,3 +110,28 @@ def daily_peak_effect(paired: pd.DataFrame, tolerance: float = TOLERANCE_KWH) ->
             }
         )
     return pd.DataFrame(rows)
+
+
+def peak_moves(daily: pd.DataFrame) -> pd.DataFrame:
+    """The half-hours the peak moved from and to on days when it moved rather than fell."""
+    columns = [
+        "neighbourhood_id",
+        "baseline_slot",
+        "from_time",
+        "dispatched_slot",
+        "to_time",
+        "days",
+        "first_date",
+        "last_date",
+    ]
+    moved = daily[daily["effect"] == "moved"]
+    if moved.empty:
+        return pd.DataFrame(columns=columns)
+    table = (
+        moved.groupby(["neighbourhood_id", "baseline_slot", "dispatched_slot"], sort=True)
+        .agg(days=("date", "size"), first_date=("date", "min"), last_date=("date", "max"))
+        .reset_index()
+    )
+    table["from_time"] = table["baseline_slot"].map(slot_to_clock)
+    table["to_time"] = table["dispatched_slot"].map(slot_to_clock)
+    return table[columns]
