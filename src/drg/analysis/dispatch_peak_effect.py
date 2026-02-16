@@ -83,7 +83,7 @@ def peak_per_neighbourhood(paired: pd.DataFrame, tolerance: float = TOLERANCE_KW
     return pd.DataFrame(rows)
 
 
-def daily_peak_effect(paired: pd.DataFrame) -> pd.DataFrame:
+def daily_peak_effect(paired: pd.DataFrame, tolerance: float = TOLERANCE_KWH) -> pd.DataFrame:
     """For every neighbourhood and day: did the peak fall, move to another half-hour, or stay?"""
     rows = []
     for (nid, date), part in paired.groupby(["neighbourhood_id", "date"], sort=True):
@@ -91,14 +91,9 @@ def daily_peak_effect(paired: pd.DataFrame) -> pd.DataFrame:
         disp = part.loc[part["dispatched_kwh"].idxmax()]
         reduction = float(base["baseline_kwh"] - disp["dispatched_kwh"])
         slot_moved = bool(base["slot"] != disp["slot"])
-        if reduction > 0:
-            effect = "fell"
-        elif reduction < 0:
-            effect = "rose"
-        elif slot_moved:
+        effect = _effect(reduction, tolerance)
+        if effect == "unchanged" and slot_moved:
             effect = "moved"
-        else:
-            effect = "unchanged"
         rows.append(
             {
                 "neighbourhood_id": nid,
