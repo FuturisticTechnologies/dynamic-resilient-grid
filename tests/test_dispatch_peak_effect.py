@@ -9,6 +9,7 @@ import pytest
 from drg.analysis.dispatch_peak_effect import (
     align_runs,
     daily_peak_effect,
+    dispatch_footprint,
     peak_moves,
     peak_per_neighbourhood,
 )
@@ -120,3 +121,13 @@ def test_no_moves_gives_an_empty_table_with_the_columns():
     moves = peak_moves(daily_peak_effect(align_runs(baseline, baseline)))
     assert moves.empty
     assert "to_time" in moves.columns
+
+
+def test_footprint_lists_the_neighbourhood_where_nothing_changed():
+    table = dispatch_footprint(align_runs(*_runs())).set_index("neighbourhood_id")
+    assert table["no_difference"].to_dict() == {"N01": False, "N02": False, "N03": True}
+    assert table.loc["N01", "half_hours_changed"] == 3
+    assert table.loc["N01", "max_abs_change_kwh"] == 2.0
+    assert table.loc["N02", "half_hours_changed"] == 6
+    assert table.loc["N02", "net_change_kwh"] == pytest.approx(9.0)
+    assert table.loc["N03", "max_abs_change_kwh"] == 0.0
