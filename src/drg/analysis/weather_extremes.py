@@ -12,8 +12,12 @@ half-empty day cannot look like a cold snap.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pandas as pd
 
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
 from drg.stress.detection import StressThresholds, compute_thresholds, detect_stress
 
 # the length of a cold snap or heatwave, in days
@@ -202,3 +206,59 @@ def modelled_vs_observed(
             }
         )
     return pd.DataFrame(rows, columns=columns)
+
+
+def _by_kind(table: pd.DataFrame, column: str) -> dict[str, dict[str, float]]:
+    """``{period: {neighbourhood: value}}`` for one column, leaving out values that are not finite."""
+    nested: dict[str, dict[str, float]] = {}
+    for row in table.itertuples(index=False):
+        value = getattr(row, column)
+        if pd.notna(value):
+            nested.setdefault(row.period, {})[str(row.neighbourhood_id)] = round(float(value), 4)
+    return nested
+
+
+def write_extremes_report(
+    weather: pd.DataFrame,
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    window_days: int = WINDOW_DAYS,
+    count: int = 1,
+    thresholds: dict[str, StressThresholds] | None = None,
+) -> dict[str, Any]:
+    """Write the extreme periods, the demand comparison and the model check; update the run report."""
+    daily = daily_temperature(weather)
+    periods = extreme_periods(daily, window_days, count)
+    comparison = compare_with_rest(demand, periods, thresholds)
+    write_report_table(periods, report_dir, "weather_extreme_periods")
+    write_report_table(comparison, report_dir, "weather_extreme_demand")
+    summary: dict[str, Any] = {
+        "window_days": window_days,
+        "periods": [
+            {
+                "kind": p.kind,
+                "rank": int(p.rank),
+                "start": p.start.date().isoformat(),
+                "end": p.end.date().isoformat(),
+                "mean_c": round(p.mean_c, 2),
+            }
+            for p in periods.itertuples(index=False)
+        ],
+        "demand_ratio": _by_kind(comparison, "demand_ratio"),
+        "stress_share_difference": _by_kind(comparison, "stress_share_difference"),
+    }
+    agreement = None
+    if "temperature_c" in demand.columns:
+        agreement = modelled_vs_observed(periods, demand, window_days)
+        write_report_table(agreement, report_dir, "weather_extreme_model_check")
+        summary["modelled_in_line"] = {
+            f"{row.kind}_{row.rank}": bool(row.in_line) for row in agreement.itertuples(index=False)
+        }
+        summary["tolerance_c"] = TOLERANCE_C
+    else:
+        summary["modelled_in_line"] = None
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "weather_extremes", summary, data_period(daily, "date"))
+    return {"periods": periods, "comparison": comparison, "agreement": agreement, "summary": summary}
