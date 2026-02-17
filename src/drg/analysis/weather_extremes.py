@@ -12,6 +12,8 @@ half-empty day cannot look like a cold snap.
 
 from __future__ import annotations
 
+import pandas as pd
+
 # the length of a cold snap or heatwave, in days
 WINDOW_DAYS = 3
 # a day needs this many readings to count: hourly weather, and half-hourly modelled temperature
@@ -23,3 +25,21 @@ TOLERANCE_C = 1.5
 MIN_OVERLAP = 0.5
 KINDS = ("cold_snap", "heatwave")
 PERIOD_COLUMNS = ["kind", "rank", "start", "end", "days", "mean_c", "extreme_c"]
+
+
+def daily_temperature(frame: pd.DataFrame, min_readings: int = MIN_HOURS_PER_DAY) -> pd.DataFrame:
+    """Mean, lowest and highest temperature of each calendar day that has enough readings."""
+    missing = [c for c in ("timestamp", "temperature_c") if c not in frame.columns]
+    if missing:
+        raise ValueError(f"temperature table is missing {missing}")
+    stamps = pd.DatetimeIndex(pd.to_datetime(frame["timestamp"]))
+    if stamps.tz is not None:
+        stamps = stamps.tz_localize(None)
+    readings = pd.Series(frame["temperature_c"].to_numpy(dtype=float), index=stamps).dropna()
+    if readings.empty:
+        raise ValueError("the temperature series has no readings")
+    daily = readings.groupby(readings.index.normalize()).agg(
+        mean_c="mean", min_c="min", max_c="max", readings="size"
+    )
+    daily.index.name = "date"
+    return daily[daily["readings"] >= min_readings].reset_index()
