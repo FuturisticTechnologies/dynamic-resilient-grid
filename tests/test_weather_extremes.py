@@ -59,3 +59,19 @@ def test_the_coldest_and_hottest_runs_are_found():
     assert periods.loc["heatwave", "start"] == pd.Timestamp(HEAT[0])
     assert periods.loc["heatwave", "mean_c"] == pytest.approx(24.0)
     assert periods.loc["heatwave", "extreme_c"] == pytest.approx(26.0)
+
+
+def test_the_second_run_does_not_overlap_the_first():
+    periods = extreme_periods(daily_temperature(_weather()), count=2)
+    cold = periods[periods["kind"] == "cold_snap"].sort_values("rank")
+    assert cold["rank"].tolist() == [1, 2]
+    first, second = cold.iloc[0], cold.iloc[1]
+    assert second["end"] < first["start"] or second["start"] > first["end"]
+    assert len(periods) == 4
+
+
+def test_a_run_with_a_missing_day_is_skipped():
+    weather = _weather()
+    weather = weather[weather["timestamp"].dt.normalize() != "2013-01-13"]
+    cold = extreme_periods(daily_temperature(weather)).set_index("kind").loc["cold_snap"]
+    assert not cold["start"] <= pd.Timestamp("2013-01-13") <= cold["end"]
