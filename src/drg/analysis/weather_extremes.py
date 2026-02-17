@@ -82,3 +82,11 @@ def extreme_periods(daily: pd.DataFrame, window_days: int = WINDOW_DAYS, count: 
             if rank == count:
                 break
     return pd.DataFrame(rows, columns=PERIOD_COLUMNS)
+
+
+def label_days(dates: pd.Series, periods: pd.DataFrame) -> pd.Series:
+    """``cold_snap``, ``heatwave`` or ``rest`` for each date; ``rest`` is every day outside the periods."""
+    labels = pd.Series("rest", index=dates.index, dtype=object)
+    for period in periods.itertuples(index=False):
+        labels.loc[(dates >= period.start) & (dates <= period.end)] = period.kind
+    return labels
