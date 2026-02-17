@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from drg.stress.detection import StressThresholds, compute_thresholds, detect_stress
+
 # the length of a cold snap or heatwave, in days
 WINDOW_DAYS = 3
 # a day needs this many readings to count: hourly weather, and half-hourly modelled temperature
@@ -90,3 +92,41 @@ def label_days(dates: pd.Series, periods: pd.DataFrame) -> pd.Series:
     for period in periods.itertuples(index=False):
         labels.loc[(dates >= period.start) & (dates <= period.end)] = period.kind
     return labels
+
+
+def compare_with_rest(
+    demand: pd.DataFrame,
+    periods: pd.DataFrame,
+    thresholds: dict[str, StressThresholds] | None = None,
+) -> pd.DataFrame:
+    """Demand and stress frequency in each extreme period against the rest of the data, per neighbourhood.
+
+    Stress is a half-hour at or above the neighbourhood's own threshold (the 95th percentile of its
+    demand unless ``thresholds`` are given). ``demand_ratio`` is mean demand in the period over mean
+    demand on the other days; ``stress_share_difference`` is the gap between the two stress shares.
+    """
+    frame = demand[["timestamp", "neighbourhood_id", "demand_kwh"]].dropna().copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    if thresholds is None:
+        thresholds = compute_thresholds(frame)
+    flagged = detect_stress(frame, thresholds)
+    flagged["period"] = label_days(flagged["timestamp"].dt.normalize(), periods)
+    table = (
+        flagged.groupby(["neighbourhood_id", "period"], sort=True)
+        .agg(
+            half_hours=("demand_kwh", "size"),
+            mean_kwh=("demand_kwh", "mean"),
+            stress_half_hours=("is_stress", "sum"),
+        )
+        .reset_index()
+    )
+    table["stress_share"] = table["stress_half_hours"] / table["half_hours"]
+    rest = table[table["period"] == "rest"].set_index("neighbourhood_id")
+    out = table[table["period"] != "rest"].copy()
+    out["rest_mean_kwh"] = out["neighbourhood_id"].map(rest["mean_kwh"])
+    out["rest_stress_share"] = out["neighbourhood_id"].map(rest["stress_share"])
+    out["demand_ratio"] = out["mean_kwh"] / out["rest_mean_kwh"]
+    out["stress_share_difference"] = out["stress_share"] - out["rest_stress_share"]
+    # a ratio of shares is undefined when the rest of the data never had a stress half-hour
+    out["stress_ratio"] = out["stress_share"] / out["rest_stress_share"].where(out["rest_stress_share"] > 0)
+    return out.reset_index(drop=True)
