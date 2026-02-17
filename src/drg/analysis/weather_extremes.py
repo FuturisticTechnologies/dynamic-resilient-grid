@@ -47,7 +47,13 @@ def daily_temperature(frame: pd.DataFrame, min_readings: int = MIN_HOURS_PER_DAY
 
 def extreme_periods(daily: pd.DataFrame, window_days: int = WINDOW_DAYS, count: int = 1) -> pd.DataFrame:
     """The coldest and hottest runs of ``window_days`` consecutive days, best first."""
+    if window_days < 1:
+        raise ValueError("a window must be at least one day")
     by_date = daily.set_index("date").asfreq("D")
+    if len(by_date) < window_days:
+        raise ValueError(
+            f"the weather series covers {len(by_date)} days, fewer than the {window_days}-day window"
+        )
     rolling = by_date["mean_c"].rolling(window_days, min_periods=window_days).mean().dropna()
     rows = []
     for kind, ascending in (("cold_snap", True), ("heatwave", False)):
