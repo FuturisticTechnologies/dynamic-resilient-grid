@@ -51,9 +51,15 @@ def extreme_periods(daily: pd.DataFrame, window_days: int = WINDOW_DAYS, count: 
     rolling = by_date["mean_c"].rolling(window_days, min_periods=window_days).mean().dropna()
     rows = []
     for kind, ascending in (("cold_snap", True), ("heatwave", False)):
-        ranked = rolling.sort_values(ascending=ascending, kind="stable").head(count)
-        for rank, (end, mean) in enumerate(ranked.items(), start=1):
+        picked: list[tuple[pd.Timestamp, pd.Timestamp]] = []
+        ranked = rolling.sort_values(ascending=ascending, kind="stable")
+        for end, mean in ranked.items():
             start = end - pd.Timedelta(days=window_days - 1)
+            # a run that shares a day with one already chosen is the same event, not the next one
+            if any(start <= other_end and end >= other_start for other_start, other_end in picked):
+                continue
+            picked.append((start, end))
+            rank = len(picked)
             window = by_date.loc[start:end]
             extreme = window["min_c"].min() if kind == "cold_snap" else window["max_c"].max()
             rows.append(
@@ -67,4 +73,6 @@ def extreme_periods(daily: pd.DataFrame, window_days: int = WINDOW_DAYS, count: 
                     "extreme_c": float(extreme),
                 }
             )
+            if rank == count:
+                break
     return pd.DataFrame(rows, columns=PERIOD_COLUMNS)
