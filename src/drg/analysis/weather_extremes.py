@@ -43,3 +43,28 @@ def daily_temperature(frame: pd.DataFrame, min_readings: int = MIN_HOURS_PER_DAY
     )
     daily.index.name = "date"
     return daily[daily["readings"] >= min_readings].reset_index()
+
+
+def extreme_periods(daily: pd.DataFrame, window_days: int = WINDOW_DAYS, count: int = 1) -> pd.DataFrame:
+    """The coldest and hottest runs of ``window_days`` consecutive days, best first."""
+    by_date = daily.set_index("date").asfreq("D")
+    rolling = by_date["mean_c"].rolling(window_days, min_periods=window_days).mean().dropna()
+    rows = []
+    for kind, ascending in (("cold_snap", True), ("heatwave", False)):
+        ranked = rolling.sort_values(ascending=ascending, kind="stable").head(count)
+        for rank, (end, mean) in enumerate(ranked.items(), start=1):
+            start = end - pd.Timedelta(days=window_days - 1)
+            window = by_date.loc[start:end]
+            extreme = window["min_c"].min() if kind == "cold_snap" else window["max_c"].max()
+            rows.append(
+                {
+                    "kind": kind,
+                    "rank": rank,
+                    "start": start,
+                    "end": end,
+                    "days": window_days,
+                    "mean_c": float(mean),
+                    "extreme_c": float(extreme),
+                }
+            )
+    return pd.DataFrame(rows, columns=PERIOD_COLUMNS)
