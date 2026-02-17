@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.weather_extremes import daily_temperature
+from drg.analysis.weather_extremes import daily_temperature, extreme_periods
 
 COLD = ("2013-01-12", "2013-01-14")
 HEAT = ("2013-03-20", "2013-03-22")
@@ -48,3 +48,14 @@ def test_a_day_with_few_readings_is_left_out():
 def test_daily_temperature_needs_both_columns():
     with pytest.raises(ValueError, match="missing"):
         daily_temperature(_weather().drop(columns="temperature_c"))
+
+
+def test_the_coldest_and_hottest_runs_are_found():
+    periods = extreme_periods(daily_temperature(_weather())).set_index("kind")
+    assert periods.loc["cold_snap", "start"] == pd.Timestamp(COLD[0])
+    assert periods.loc["cold_snap", "end"] == pd.Timestamp(COLD[1])
+    assert periods.loc["cold_snap", "mean_c"] == pytest.approx(-4.0)
+    assert periods.loc["cold_snap", "extreme_c"] == pytest.approx(-6.0)
+    assert periods.loc["heatwave", "start"] == pd.Timestamp(HEAT[0])
+    assert periods.loc["heatwave", "mean_c"] == pytest.approx(24.0)
+    assert periods.loc["heatwave", "extreme_c"] == pytest.approx(26.0)
