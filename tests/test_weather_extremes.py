@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,6 +14,7 @@ from drg.analysis.weather_extremes import (
     extreme_periods,
     label_days,
     modelled_vs_observed,
+    write_extremes_report,
 )
 from drg.stress.detection import compute_thresholds
 
@@ -186,3 +189,27 @@ def test_the_demand_table_must_carry_a_modelled_temperature():
     observed = extreme_periods(daily_temperature(_weather()))
     with pytest.raises(ValueError, match="temperature_c"):
         modelled_vs_observed(observed, _demand().drop(columns="temperature_c"))
+
+
+def test_report_writes_the_tables_and_the_run_report_section(tmp_path):
+    result = write_extremes_report(_weather(), _demand(), tmp_path, thresholds=_thresholds())
+    for name in ("weather_extreme_periods", "weather_extreme_demand", "weather_extreme_model_check"):
+        assert (tmp_path / f"{name}.csv").exists()
+    section = json.loads((tmp_path / "run_report.json").read_text())["weather_extremes"]
+    assert section["data_period"] == {"start": "2013-01-01", "end": "2013-04-10"}
+    assert [(p["kind"], p["start"], p["end"]) for p in section["periods"]] == [
+        ("cold_snap", "2013-01-12", "2013-01-14"),
+        ("heatwave", "2013-03-20", "2013-03-22"),
+    ]
+    assert section["demand_ratio"]["cold_snap"] == {"N01": 2.0, "N02": 2.0}
+    assert section["demand_ratio"]["heatwave"] == {"N01": 1.25, "N02": 1.25}
+    assert section["modelled_in_line"] == {"cold_snap_1": True, "heatwave_1": True}
+    assert result["summary"]["window_days"] == 3
+
+
+def test_report_without_a_modelled_temperature_says_so(tmp_path):
+    demand = _demand().drop(columns="temperature_c")
+    write_extremes_report(_weather(), demand, tmp_path, thresholds=_thresholds())
+    section = json.loads((tmp_path / "run_report.json").read_text())["weather_extremes"]
+    assert section["modelled_in_line"] is None
+    assert not (tmp_path / "weather_extreme_model_check.csv").exists()
