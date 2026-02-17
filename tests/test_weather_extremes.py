@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.weather_extremes import daily_temperature, extreme_periods
+from drg.analysis.weather_extremes import daily_temperature, extreme_periods, label_days
 
 COLD = ("2013-01-12", "2013-01-14")
 HEAT = ("2013-03-20", "2013-03-22")
@@ -83,3 +83,9 @@ def test_a_window_longer_than_the_series_is_rejected():
         extreme_periods(daily, window_days=7)
     with pytest.raises(ValueError, match="at least one day"):
         extreme_periods(daily, window_days=0)
+
+
+def test_days_are_labelled_by_period():
+    periods = extreme_periods(daily_temperature(_weather()))
+    dates = pd.Series(pd.to_datetime(["2013-01-11", "2013-01-12", "2013-01-14", "2013-03-21", "2013-03-23"]))
+    assert label_days(dates, periods).tolist() == ["rest", "cold_snap", "cold_snap", "heatwave", "rest"]
