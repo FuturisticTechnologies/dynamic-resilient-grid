@@ -130,3 +130,75 @@ def compare_with_rest(
     # a ratio of shares is undefined when the rest of the data never had a stress half-hour
     out["stress_ratio"] = out["stress_share"] / out["rest_stress_share"].where(out["rest_stress_share"] > 0)
     return out.reset_index(drop=True)
+
+
+def modelled_temperature(demand: pd.DataFrame) -> pd.DataFrame:
+    """The temperature the model used at each half-hour, averaged over the neighbourhoods."""
+    if "temperature_c" not in demand.columns:
+        raise ValueError("the demand table has no modelled temperature_c column")
+    frame = demand[["timestamp", "temperature_c"]].dropna()
+    return frame.groupby("timestamp", as_index=False)["temperature_c"].mean()
+
+
+def modelled_vs_observed(
+    observed: pd.DataFrame,
+    demand: pd.DataFrame,
+    window_days: int = WINDOW_DAYS,
+    tolerance_c: float = TOLERANCE_C,
+    min_overlap: float = MIN_OVERLAP,
+) -> pd.DataFrame:
+    """Are the modelled extremes in line with the observed ones?
+
+    For each observed period the modelled mean temperature on the same days is compared with the
+    observed mean, and the modelled series is searched for its own coldest and hottest run. The
+    period is *in line* when those runs share at least ``min_overlap`` of the observed days and the
+    two mean temperatures differ by no more than ``tolerance_c``.
+    """
+    columns = [
+        "kind",
+        "rank",
+        "observed_start",
+        "observed_end",
+        "observed_mean_c",
+        "modelled_mean_c",
+        "difference_c",
+        "modelled_start",
+        "modelled_end",
+        "overlap_share",
+        "in_line",
+    ]
+    if observed.empty:
+        return pd.DataFrame(columns=columns)
+    daily = daily_temperature(modelled_temperature(demand), MIN_PERIODS_PER_DAY)
+    own = extreme_periods(daily, window_days, count=int(observed["rank"].max()))
+    by_date = daily.set_index("date")["mean_c"]
+    rows = []
+    for period in observed.itertuples(index=False):
+        days = pd.date_range(period.start, period.end, freq="D")
+        on_days = by_date.reindex(days)
+        modelled_mean = float(on_days.mean()) if on_days.notna().all() else float("nan")
+        match = own[(own["kind"] == period.kind) & (own["rank"] == period.rank)]
+        if match.empty:
+            start = end = pd.NaT
+            shared = 0
+        else:
+            start, end = match.iloc[0]["start"], match.iloc[0]["end"]
+            shared = max(0, (min(end, period.end) - max(start, period.start)).days + 1)
+        difference = modelled_mean - period.mean_c
+        overlap = shared / len(days)
+        rows.append(
+            {
+                "kind": period.kind,
+                "rank": period.rank,
+                "observed_start": period.start,
+                "observed_end": period.end,
+                "observed_mean_c": period.mean_c,
+                "modelled_mean_c": modelled_mean,
+                "difference_c": difference,
+                "modelled_start": start,
+                "modelled_end": end,
+                "overlap_share": overlap,
+                "in_line": bool(overlap >= min_overlap and abs(difference) <= tolerance_c),
+            }
+        )
+    return pd.DataFrame(rows, columns=columns)
