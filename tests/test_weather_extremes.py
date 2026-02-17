@@ -75,3 +75,11 @@ def test_a_run_with_a_missing_day_is_skipped():
     weather = weather[weather["timestamp"].dt.normalize() != "2013-01-13"]
     cold = extreme_periods(daily_temperature(weather)).set_index("kind").loc["cold_snap"]
     assert not cold["start"] <= pd.Timestamp("2013-01-13") <= cold["end"]
+
+
+def test_a_window_longer_than_the_series_is_rejected():
+    daily = daily_temperature(_weather()).head(5)
+    with pytest.raises(ValueError, match="fewer than"):
+        extreme_periods(daily, window_days=7)
+    with pytest.raises(ValueError, match="at least one day"):
+        extreme_periods(daily, window_days=0)
