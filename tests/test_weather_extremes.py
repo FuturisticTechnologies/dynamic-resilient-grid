@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.weather_extremes import daily_temperature, extreme_periods, label_days
+from drg.analysis.weather_extremes import compare_with_rest, daily_temperature, extreme_periods, label_days
+from drg.stress.detection import compute_thresholds
 
 COLD = ("2013-01-12", "2013-01-14")
 HEAT = ("2013-03-20", "2013-03-22")
@@ -89,3 +90,62 @@ def test_days_are_labelled_by_period():
     periods = extreme_periods(daily_temperature(_weather()))
     dates = pd.Series(pd.to_datetime(["2013-01-11", "2013-01-12", "2013-01-14", "2013-03-21", "2013-03-23"]))
     assert label_days(dates, periods).tolist() == ["rest", "cold_snap", "cold_snap", "heatwave", "rest"]
+
+
+def _demand(shift_days: int = 0, offset: float = 0.0) -> pd.DataFrame:
+    """Two neighbourhoods: 2 kWh a half-hour, 4 kWh in the cold days, 3 kWh from noon in the hot days.
+
+    The temperature is the observed one, moved by ``shift_days`` and raised by ``offset`` degrees.
+    """
+    stamps = pd.date_range("2013-01-01", periods=100 * 48, freq="30min")
+    day = stamps.normalize()
+    slot = stamps.hour.to_numpy() * 2 + stamps.minute.to_numpy() // 30
+    demand = np.full(len(stamps), 2.0)
+    demand[(day >= COLD[0]) & (day <= COLD[1])] = 4.0
+    demand[(day >= HEAT[0]) & (day <= HEAT[1]) & (slot >= 24)] = 3.0
+    temp = np.roll(np.repeat(_hourly()[1], 2), shift_days * 48) + offset
+    return pd.concat(
+        [
+            pd.DataFrame(
+                {"timestamp": stamps, "neighbourhood_id": nid, "demand_kwh": demand, "temperature_c": temp}
+            )
+            for nid in ("N01", "N02")
+        ],
+        ignore_index=True,
+    )
+
+
+def _thresholds():
+    """A reference history that is a constant 3 kWh, so every neighbourhood's stress threshold is 3."""
+    history = pd.DataFrame({"neighbourhood_id": ["N01"] * 100 + ["N02"] * 100, "demand_kwh": 3.0})
+    return compute_thresholds(history)
+
+
+def test_demand_and_stress_are_compared_with_the_rest():
+    periods = extreme_periods(daily_temperature(_weather()))
+    table = compare_with_rest(_demand(), periods, _thresholds())
+    cold = table[(table["neighbourhood_id"] == "N01") & (table["period"] == "cold_snap")].iloc[0]
+    assert cold["half_hours"] == 3 * 48
+    assert cold["mean_kwh"] == pytest.approx(4.0)
+    assert cold["rest_mean_kwh"] == pytest.approx(2.0)
+    assert cold["demand_ratio"] == pytest.approx(2.0)
+    assert cold["stress_share"] == pytest.approx(1.0)
+    assert cold["rest_stress_share"] == 0.0
+    assert cold["stress_share_difference"] == pytest.approx(1.0)
+    heat = table[(table["neighbourhood_id"] == "N02") & (table["period"] == "heatwave")].iloc[0]
+    assert heat["demand_ratio"] == pytest.approx(1.25)
+    assert heat["stress_share"] == pytest.approx(0.5)
+    assert len(table) == 4
+
+
+def test_the_stress_ratio_is_undefined_when_the_rest_has_no_stress():
+    periods = extreme_periods(daily_temperature(_weather()))
+    table = compare_with_rest(_demand(), periods, _thresholds())
+    assert table["stress_ratio"].isna().all()
+
+
+def test_thresholds_default_to_the_demand_percentile():
+    periods = extreme_periods(daily_temperature(_weather()))
+    table = compare_with_rest(_demand(), periods)
+    cold = table[(table["neighbourhood_id"] == "N01") & (table["period"] == "cold_snap")].iloc[0]
+    assert cold["stress_share"] == pytest.approx(1.0)
