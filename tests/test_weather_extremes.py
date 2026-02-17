@@ -6,7 +6,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.weather_extremes import compare_with_rest, daily_temperature, extreme_periods, label_days
+from drg.analysis.weather_extremes import (
+    compare_with_rest,
+    daily_temperature,
+    extreme_periods,
+    label_days,
+    modelled_vs_observed,
+)
 from drg.stress.detection import compute_thresholds
 
 COLD = ("2013-01-12", "2013-01-14")
@@ -149,3 +155,34 @@ def test_thresholds_default_to_the_demand_percentile():
     table = compare_with_rest(_demand(), periods)
     cold = table[(table["neighbourhood_id"] == "N01") & (table["period"] == "cold_snap")].iloc[0]
     assert cold["stress_share"] == pytest.approx(1.0)
+
+
+def test_modelled_extremes_match_when_the_temperature_is_close():
+    observed = extreme_periods(daily_temperature(_weather()))
+    table = modelled_vs_observed(observed, _demand(offset=0.5)).set_index("kind")
+    assert table["in_line"].all()
+    assert table.loc["cold_snap", "difference_c"] == pytest.approx(0.5)
+    assert table.loc["cold_snap", "overlap_share"] == 1.0
+    assert table.loc["cold_snap", "modelled_start"] == pd.Timestamp(COLD[0])
+
+
+def test_modelled_extremes_on_the_wrong_days_are_not_in_line():
+    observed = extreme_periods(daily_temperature(_weather()))
+    table = modelled_vs_observed(observed, _demand(shift_days=3)).set_index("kind")
+    assert not table["in_line"].any()
+    assert table.loc["cold_snap", "overlap_share"] == 0.0
+    assert table.loc["cold_snap", "modelled_start"] == pd.Timestamp("2013-01-15")
+
+
+def test_modelled_extremes_that_are_too_warm_are_not_in_line():
+    observed = extreme_periods(daily_temperature(_weather()))
+    table = modelled_vs_observed(observed, _demand(offset=3.0)).set_index("kind")
+    assert not table["in_line"].any()
+    assert table["overlap_share"].eq(1.0).all()
+    assert table["difference_c"].tolist() == pytest.approx([3.0, 3.0])
+
+
+def test_the_demand_table_must_carry_a_modelled_temperature():
+    observed = extreme_periods(daily_temperature(_weather()))
+    with pytest.raises(ValueError, match="temperature_c"):
+        modelled_vs_observed(observed, _demand().drop(columns="temperature_c"))
