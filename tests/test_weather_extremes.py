@@ -1,0 +1,50 @@
+"""Cold-snap and heatwave stress events against the rest of the year (DRG-241)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from drg.analysis.weather_extremes import daily_temperature
+
+COLD = ("2013-01-12", "2013-01-14")
+HEAT = ("2013-03-20", "2013-03-22")
+
+
+def _hourly() -> tuple[pd.DatetimeIndex, np.ndarray]:
+    """One hundred days from 1 January 2013: a daily mean of 9 C, -4 C in the cold days, 24 C in the hot."""
+    stamps = pd.date_range("2013-01-01", periods=100 * 24, freq="h")
+    temp = 9.0 + 2.0 * np.sin(2 * np.pi * stamps.hour.to_numpy() / 24)
+    day = stamps.normalize()
+    temp = np.where((day >= COLD[0]) & (day <= COLD[1]), temp - 13.0, temp)
+    temp = np.where((day >= HEAT[0]) & (day <= HEAT[1]), temp + 15.0, temp)
+    return stamps, temp
+
+
+def _weather() -> pd.DataFrame:
+    stamps, temp = _hourly()
+    return pd.DataFrame({"timestamp": stamps, "temperature_c": temp})
+
+
+def test_daily_temperature_gives_one_row_per_day():
+    daily = daily_temperature(_weather())
+    assert len(daily) == 100
+    cold = daily[daily["date"] == "2013-01-13"].iloc[0]
+    assert cold["mean_c"] == pytest.approx(-4.0)
+    assert cold["min_c"] == pytest.approx(-6.0)
+    assert cold["max_c"] == pytest.approx(-2.0)
+    assert cold["readings"] == 24
+
+
+def test_a_day_with_few_readings_is_left_out():
+    weather = _weather()
+    thin = (weather["timestamp"].dt.normalize() == "2013-02-02") & (weather["timestamp"].dt.hour >= 10)
+    daily = daily_temperature(weather[~thin])
+    assert len(daily) == 99
+    assert pd.Timestamp("2013-02-02") not in set(daily["date"])
+
+
+def test_daily_temperature_needs_both_columns():
+    with pytest.raises(ValueError, match="missing"):
+        daily_temperature(_weather().drop(columns="temperature_c"))
