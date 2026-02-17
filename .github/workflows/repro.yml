@@ -19,6 +19,7 @@ jobs:
   repro:
     name: Run twice and compare
     runs-on: ubuntu-latest
+    timeout-minutes: 150         # two runs at up to one hour each, plus setup
     steps:
       - uses: actions/checkout@v4
 
