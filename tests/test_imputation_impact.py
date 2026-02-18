@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.imputation_impact import imputed_counts, prepare_readings
+from drg.analysis.imputation_impact import demand_with_and_without, imputed_counts, prepare_readings
 
 RAMP_DAY_KWH = 72.0  # 48 half-hours of 1 + slot / 47
 
@@ -93,3 +93,23 @@ def test_a_run_does_not_continue_across_dropped_half_hours():
 def test_a_run_continues_across_midnight():
     counts = imputed_counts(prepare_readings(_site("N09", [(1, 46, 4, 1.0)]))).iloc[0]
     assert counts["longest_run"] == 4
+
+
+def test_demand_totals_with_and_without_the_imputed_half_hours():
+    table = demand_with_and_without(prepare_readings(_demand())).set_index("neighbourhood_id")
+    replaced = 4 + 46 / 47  # what the four half-hours would have been without the fill
+    total_with = 10 * RAMP_DAY_KWH - replaced + 20.0
+    total_without = 10 * RAMP_DAY_KWH - replaced
+    assert table.loc["N01", "total_with_kwh"] == pytest.approx(total_with)
+    assert table.loc["N01", "total_without_kwh"] == pytest.approx(total_without)
+    assert table.loc["N01", "imputed_kwh"] == pytest.approx(20.0)
+    assert table.loc["N01", "imputed_share_of_total"] == pytest.approx(20.0 / total_with)
+    shift = (total_with / 480 - total_without / 476) / (total_without / 476)
+    assert table.loc["N01", "mean_difference_share"] == pytest.approx(shift)
+
+
+def test_a_neighbourhood_with_nothing_imputed_has_no_difference():
+    table = demand_with_and_without(prepare_readings(_demand())).set_index("neighbourhood_id")
+    assert table.loc["N02", "imputed_kwh"] == 0.0
+    assert table.loc["N02", "imputed_share_of_total"] == 0.0
+    assert table.loc["N02", "mean_difference_share"] == pytest.approx(0.0)
