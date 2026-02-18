@@ -17,6 +17,7 @@ TOLERANCE_DEMAND_SHARE = 0.02
 # ... and the change in the share of half-hours at stress (0.5 percentage points)
 TOLERANCE_STRESS_SHARE = 0.005
 REQUIRED_COLUMNS = ("timestamp", "neighbourhood_id", "demand_kwh", "is_imputed")
+PERIOD = pd.Timedelta(minutes=30)
 
 
 def prepare_readings(demand: pd.DataFrame) -> pd.DataFrame:
@@ -35,7 +36,9 @@ def prepare_readings(demand: pd.DataFrame) -> pd.DataFrame:
 def _longest_run(part: pd.DataFrame) -> int:
     """The most imputed half-hours in a row for one neighbourhood."""
     flags = part["is_imputed"].to_numpy()
-    start = flags & ~np.concatenate(([False], flags[:-1]))
+    # a run goes on only while the next row is the next half-hour; a dropped stretch ends it
+    joined = (part["timestamp"].diff() == PERIOD).to_numpy()
+    start = flags & ~(np.concatenate(([False], flags[:-1])) & joined)
     run_id = np.cumsum(start)
     return int(np.bincount(run_id[flags]).max()) if flags.any() else 0
 
