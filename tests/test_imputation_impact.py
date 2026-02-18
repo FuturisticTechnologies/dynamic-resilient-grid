@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.imputation_impact import prepare_readings
+from drg.analysis.imputation_impact import imputed_counts, prepare_readings
 
 RAMP_DAY_KWH = 72.0  # 48 half-hours of 1 + slot / 47
 
@@ -65,3 +65,18 @@ def test_prepare_treats_a_missing_flag_as_not_imputed_and_drops_repeats():
 def test_prepare_rejects_a_table_without_the_flag():
     with pytest.raises(ValueError, match="is_imputed"):
         prepare_readings(_demand().drop(columns="is_imputed"))
+
+
+def test_counts_per_neighbourhood():
+    counts = imputed_counts(prepare_readings(_demand())).set_index("neighbourhood_id")
+    assert counts["half_hours"].tolist() == [480, 480, 480]
+    assert counts["imputed"].tolist() == [4, 0, 1]
+    assert counts.loc["N01", "share_imputed"] == pytest.approx(4 / 480)
+    assert counts["longest_run"].tolist() == [4, 0, 1]
+
+
+def test_longest_run_is_the_longest_of_several():
+    frame = prepare_readings(_site("N09", [(1, 0, 2, 1.0), (5, 30, 3, 1.0)]))
+    counts = imputed_counts(frame).iloc[0]
+    assert counts["imputed"] == 5
+    assert counts["longest_run"] == 3
