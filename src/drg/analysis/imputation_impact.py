@@ -57,3 +57,25 @@ def imputed_counts(frame: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def demand_with_and_without(frame: pd.DataFrame) -> pd.DataFrame:
+    """Demand total and mean per neighbourhood with every value, and without the imputed ones.
+
+    ``imputed_share_of_total`` is the part of the total that is imputed energy; ``mean_difference_share``
+    is how far imputing moved the mean half-hourly demand, as a share of the mean without it.
+    """
+    by_site = frame.groupby("neighbourhood_id", sort=True)["demand_kwh"]
+    table = by_site.agg(total_with_kwh="sum", mean_with_kwh="mean")
+    real = frame[~frame["is_imputed"]].groupby("neighbourhood_id", sort=True)["demand_kwh"]
+    table = table.join(real.agg(total_without_kwh="sum", mean_without_kwh="mean"))
+    table["total_without_kwh"] = table["total_without_kwh"].fillna(0.0)
+    imputed_kwh = frame["demand_kwh"].where(frame["is_imputed"], 0.0).groupby(frame["neighbourhood_id"]).sum()
+    table["imputed_kwh"] = imputed_kwh
+    table["imputed_share_of_total"] = table["imputed_kwh"] / table["total_with_kwh"].where(
+        table["total_with_kwh"] > 0
+    )
+    table["mean_difference_share"] = (table["mean_with_kwh"] - table["mean_without_kwh"]) / table[
+        "mean_without_kwh"
+    ].where(table["mean_without_kwh"] > 0)
+    return table.reset_index()
