@@ -80,3 +80,16 @@ def test_longest_run_is_the_longest_of_several():
     counts = imputed_counts(frame).iloc[0]
     assert counts["imputed"] == 5
     assert counts["longest_run"] == 3
+
+
+def test_a_run_does_not_continue_across_dropped_half_hours():
+    site = _site("N09", [(1, 46, 2, 1.0), (2, 11, 2, 1.0)])
+    dropped = (site.index >= 2 * 48) & (site.index < 2 * 48 + 11)
+    counts = imputed_counts(prepare_readings(site[~dropped])).iloc[0]
+    assert counts["imputed"] == 4
+    assert counts["longest_run"] == 2
+
+
+def test_a_run_continues_across_midnight():
+    counts = imputed_counts(prepare_readings(_site("N09", [(1, 46, 4, 1.0)]))).iloc[0]
+    assert counts["longest_run"] == 4
