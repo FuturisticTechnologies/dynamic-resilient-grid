@@ -5,7 +5,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.imputation_impact import demand_with_and_without, imputed_counts, prepare_readings
+from drg.analysis.imputation_impact import (
+    demand_with_and_without,
+    imputed_counts,
+    prepare_readings,
+    stress_with_and_without,
+)
+from drg.stress.detection import compute_thresholds
 
 RAMP_DAY_KWH = 72.0  # 48 half-hours of 1 + slot / 47
 
@@ -113,3 +119,21 @@ def test_a_neighbourhood_with_nothing_imputed_has_no_difference():
     assert table.loc["N02", "imputed_kwh"] == 0.0
     assert table.loc["N02", "imputed_share_of_total"] == 0.0
     assert table.loc["N02", "mean_difference_share"] == pytest.approx(0.0)
+
+
+def _fixed_thresholds():
+    """A stress threshold of 3 kWh for every neighbourhood."""
+    history = pd.DataFrame({"neighbourhood_id": ["N01", "N02", "N03"] * 100, "demand_kwh": 3.0})
+    return compute_thresholds(history)
+
+
+def test_stress_share_with_and_without_against_a_fixed_threshold():
+    table = stress_with_and_without(prepare_readings(_demand()), _fixed_thresholds()).set_index(
+        "neighbourhood_id"
+    )
+    assert table.loc["N01", "stress_share_with"] == pytest.approx(4 / 480)
+    assert table.loc["N01", "stress_share_without"] == 0.0
+    assert table.loc["N01", "stress_share_difference"] == pytest.approx(4 / 480)
+    assert table.loc["N02", "stress_share_difference"] == 0.0
+    assert table.loc["N03", "stress_share_difference"] == 0.0
+    assert (table["threshold_with_kwh"] == 3.0).all()
