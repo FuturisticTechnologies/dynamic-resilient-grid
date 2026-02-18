@@ -57,6 +57,12 @@ param apiMinReplicas int = 0
 @description('Email address for nightly job alerts. Empty creates the rules with no receiver.')
 param alertEmail string = ''
 
+@description('Monthly cost budget for the resource group, in the billing currency.')
+param monthlyBudget int = 150
+
+@description('First day of the budget period (ISO 8601, UTC).')
+param budgetStartDate string = '2026-03-01T00:00:00Z'
+
 @description('Cron expression for the nightly retraining job (UTC).')
 param pipelineCron string = '0 2 * * *'
 
@@ -224,6 +230,21 @@ module workbook 'modules/workbook-deploy.bicep' = {
     location: location
     tags: tags
     appInsightsId: monitoring.outputs.appInsightsId
+  }
+}
+
+// ---------------------------------------------------------------------------
+// cost controls: monthly budget with 50/80/100% alerts (DRG-177)
+// ---------------------------------------------------------------------------
+module budgets 'modules/budgets.bicep' = if (!empty(alertEmail)) {
+  name: 'cost-budget'
+  params: {
+    budgetName: 'budget-${baseName}'
+    amount: monthlyBudget
+    startDate: budgetStartDate
+    contactEmails: [
+      alertEmail
+    ]
   }
 }
 
