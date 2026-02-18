@@ -9,6 +9,7 @@ tolerance is named, with the reason.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 # agreed tolerances: imputed energy as a share of the total (and the shift in mean demand) ...
@@ -29,3 +30,27 @@ def prepare_readings(demand: pd.DataFrame) -> pd.DataFrame:
     frame["is_imputed"] = frame["is_imputed"].fillna(False).astype(bool)
     frame = frame.drop_duplicates(["neighbourhood_id", "timestamp"], keep="last")
     return frame.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
+
+
+def _longest_run(part: pd.DataFrame) -> int:
+    """The most imputed half-hours in a row for one neighbourhood."""
+    flags = part["is_imputed"].to_numpy()
+    start = flags & ~np.concatenate(([False], flags[:-1]))
+    run_id = np.cumsum(start)
+    return int(np.bincount(run_id[flags]).max()) if flags.any() else 0
+
+
+def imputed_counts(frame: pd.DataFrame) -> pd.DataFrame:
+    """Half-hours, imputed half-hours, their share and the longest run, per neighbourhood."""
+    rows = []
+    for nid, part in frame.groupby("neighbourhood_id", sort=True):
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "half_hours": len(part),
+                "imputed": int(part["is_imputed"].sum()),
+                "share_imputed": float(part["is_imputed"].mean()),
+                "longest_run": _longest_run(part),
+            }
+        )
+    return pd.DataFrame(rows)
