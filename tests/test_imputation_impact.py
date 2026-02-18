@@ -8,6 +8,7 @@ import pytest
 
 from drg.analysis.imputation_impact import (
     demand_with_and_without,
+    impact_table,
     imputed_counts,
     prepare_readings,
     stress_with_and_without,
@@ -152,3 +153,34 @@ def test_a_neighbourhood_with_every_value_imputed_has_no_version_without():
     assert np.isnan(table.loc["N04", "stress_share_without"])
     assert np.isnan(table.loc["N04", "stress_share_difference"])
     assert table.loc["N01", "stress_share_without"] >= 0.0
+
+
+def test_the_neighbourhood_over_tolerance_is_named_with_the_reason():
+    table = impact_table(prepare_readings(_demand()), thresholds=_fixed_thresholds()).set_index(
+        "neighbourhood_id"
+    )
+    assert table["above_tolerance"].to_dict() == {"N01": True, "N02": False, "N03": False}
+    # the mean moves by 1.9%, inside the 2% tolerance, so only the other two figures are named
+    assert table.loc["N01", "reasons"] == "demand_total; stress_frequency"
+    assert table.loc["N03", "reasons"] == ""
+
+
+def test_a_wider_tolerance_clears_the_neighbourhood():
+    table = impact_table(
+        prepare_readings(_demand()),
+        demand_tolerance=0.05,
+        stress_tolerance=0.05,
+        thresholds=_fixed_thresholds(),
+    )
+    assert not table["above_tolerance"].any()
+
+
+def test_a_tighter_tolerance_adds_the_mean_and_the_small_neighbourhood():
+    table = impact_table(
+        prepare_readings(_demand()),
+        demand_tolerance=0.001,
+        stress_tolerance=0.005,
+        thresholds=_fixed_thresholds(),
+    ).set_index("neighbourhood_id")
+    assert table.loc["N01", "reasons"] == "demand_total; demand_mean; stress_frequency"
+    assert table.loc["N03", "reasons"] == "demand_total"
