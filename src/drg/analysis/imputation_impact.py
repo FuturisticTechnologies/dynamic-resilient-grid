@@ -12,6 +12,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from drg.stress.detection import StressThresholds, compute_thresholds, detect_stress
+
 # agreed tolerances: imputed energy as a share of the total (and the shift in mean demand) ...
 TOLERANCE_DEMAND_SHARE = 0.02
 # ... and the change in the share of half-hours at stress (0.5 percentage points)
@@ -78,4 +80,37 @@ def demand_with_and_without(frame: pd.DataFrame) -> pd.DataFrame:
     table["mean_difference_share"] = (table["mean_with_kwh"] - table["mean_without_kwh"]) / table[
         "mean_without_kwh"
     ].where(table["mean_without_kwh"] > 0)
+    return table.reset_index()
+
+
+def _stress_share(frame: pd.DataFrame, thresholds: dict[str, StressThresholds] | None) -> pd.DataFrame:
+    """Threshold and share of half-hours at stress for each neighbourhood in ``frame``."""
+    columns = ["threshold_kwh", "stress_share"]
+    if frame.empty:
+        return pd.DataFrame(columns=columns, index=pd.Index([], name="neighbourhood_id"))
+    limits = thresholds if thresholds is not None else compute_thresholds(frame)
+    flagged = detect_stress(frame, limits)
+    return flagged.groupby("neighbourhood_id", sort=True).agg(
+        threshold_kwh=("threshold_primary_kwh", "first"), stress_share=("is_stress", "mean")
+    )
+
+
+def stress_with_and_without(
+    frame: pd.DataFrame, thresholds: dict[str, StressThresholds] | None = None
+) -> pd.DataFrame:
+    """Share of half-hours at stress with every value and without the imputed ones.
+
+    Unless ``thresholds`` are given, each version gets its own threshold, the 95th percentile of the
+    demand it contains, so the difference includes any shift in the threshold itself.
+    """
+    with_all = _stress_share(frame, thresholds).add_suffix("_with")
+    without = _stress_share(frame[~frame["is_imputed"]], thresholds).add_suffix("_without")
+    table = with_all.join(without)
+    table = table.rename(
+        columns={
+            "threshold_kwh_with": "threshold_with_kwh",
+            "threshold_kwh_without": "threshold_without_kwh",
+        }
+    )
+    table["stress_share_difference"] = table["stress_share_with"] - table["stress_share_without"]
     return table.reset_index()
