@@ -9,9 +9,13 @@ tolerance is named, with the reason.
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
 from drg.stress.detection import StressThresholds, compute_thresholds, detect_stress
 
 # agreed tolerances: imputed energy as a share of the total (and the shift in mean demand) ...
@@ -147,3 +151,31 @@ def impact_table(
     table["demand_tolerance"] = demand_tolerance
     table["stress_tolerance"] = stress_tolerance
     return table
+
+
+def write_imputation_report(
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    demand_tolerance: float = TOLERANCE_DEMAND_SHARE,
+    stress_tolerance: float = TOLERANCE_STRESS_SHARE,
+    thresholds: dict[str, StressThresholds] | None = None,
+) -> dict[str, Any]:
+    """Write the impact table as CSV and add the neighbourhoods above tolerance to the run report."""
+    frame = prepare_readings(demand)
+    table = impact_table(frame, demand_tolerance, stress_tolerance, thresholds)
+    write_report_table(table, report_dir, "imputation_impact")
+    flagged = table[table["above_tolerance"]]
+    summary = {
+        "demand_tolerance": demand_tolerance,
+        "stress_tolerance": stress_tolerance,
+        "half_hours_imputed": int(table["imputed"].sum()),
+        "share_imputed": {
+            str(n): round(float(s), 4) for n, s in zip(table["neighbourhood_id"], table["share_imputed"])
+        },
+        "above_tolerance": dict(zip(flagged["neighbourhood_id"].astype(str), flagged["reasons"])),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "imputation_impact", summary, data_period(frame))
+    return {"table": table, "summary": summary}
