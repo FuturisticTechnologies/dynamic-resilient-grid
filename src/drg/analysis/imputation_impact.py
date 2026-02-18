@@ -114,3 +114,36 @@ def stress_with_and_without(
     )
     table["stress_share_difference"] = table["stress_share_with"] - table["stress_share_without"]
     return table.reset_index()
+
+
+def impact_table(
+    frame: pd.DataFrame,
+    demand_tolerance: float = TOLERANCE_DEMAND_SHARE,
+    stress_tolerance: float = TOLERANCE_STRESS_SHARE,
+    thresholds: dict[str, StressThresholds] | None = None,
+) -> pd.DataFrame:
+    """One row per neighbourhood: the counts, both versions of each figure, and any tolerance exceeded.
+
+    ``reasons`` names the figures above tolerance (``demand_total``, ``demand_mean``,
+    ``stress_frequency``); ``above_tolerance`` is true when there is at least one.
+    """
+    table = (
+        imputed_counts(frame)
+        .merge(demand_with_and_without(frame), on="neighbourhood_id")
+        .merge(stress_with_and_without(frame, thresholds), on="neighbourhood_id")
+    )
+    reasons = []
+    for row in table.itertuples(index=False):
+        why = []
+        if row.imputed_share_of_total > demand_tolerance:
+            why.append("demand_total")
+        if abs(row.mean_difference_share) > demand_tolerance:
+            why.append("demand_mean")
+        if abs(row.stress_share_difference) > stress_tolerance:
+            why.append("stress_frequency")
+        reasons.append("; ".join(why))
+    table["reasons"] = reasons
+    table["above_tolerance"] = table["reasons"] != ""
+    table["demand_tolerance"] = demand_tolerance
+    table["stress_tolerance"] = stress_tolerance
+    return table
