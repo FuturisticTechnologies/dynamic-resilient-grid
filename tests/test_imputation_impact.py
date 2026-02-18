@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,6 +14,7 @@ from drg.analysis.imputation_impact import (
     imputed_counts,
     prepare_readings,
     stress_with_and_without,
+    write_imputation_report,
 )
 from drg.stress.detection import compute_thresholds
 
@@ -184,3 +187,22 @@ def test_a_tighter_tolerance_adds_the_mean_and_the_small_neighbourhood():
     ).set_index("neighbourhood_id")
     assert table.loc["N01", "reasons"] == "demand_total; demand_mean; stress_frequency"
     assert table.loc["N03", "reasons"] == "demand_total"
+
+
+def test_report_writes_the_table_and_the_run_report_section(tmp_path):
+    result = write_imputation_report(_demand(), tmp_path, thresholds=_fixed_thresholds())
+    written = pd.read_csv(tmp_path / "imputation_impact.csv")
+    assert written["neighbourhood_id"].tolist() == ["N01", "N02", "N03"]
+    section = json.loads((tmp_path / "run_report.json").read_text())["imputation_impact"]
+    assert section["data_period"] == {"start": "2013-03-04", "end": "2013-03-13"}
+    assert section["half_hours_imputed"] == 5
+    assert section["share_imputed"] == {"N01": 0.0083, "N02": 0.0, "N03": 0.0021}
+    assert section["above_tolerance"] == {"N01": "demand_total; stress_frequency"}
+    assert result["summary"]["demand_tolerance"] == 0.02
+
+
+def test_report_with_nothing_above_tolerance_lists_no_neighbourhoods(tmp_path):
+    write_imputation_report(_site("N01"), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text())["imputation_impact"]
+    assert section["above_tolerance"] == {}
+    assert section["half_hours_imputed"] == 0
