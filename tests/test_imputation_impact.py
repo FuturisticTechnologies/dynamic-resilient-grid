@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -137,3 +138,17 @@ def test_stress_share_with_and_without_against_a_fixed_threshold():
     assert table.loc["N02", "stress_share_difference"] == 0.0
     assert table.loc["N03", "stress_share_difference"] == 0.0
     assert (table["threshold_with_kwh"] == 3.0).all()
+
+
+def test_without_fixed_thresholds_each_version_has_its_own():
+    table = stress_with_and_without(prepare_readings(_demand())).set_index("neighbourhood_id")
+    assert table.loc["N02", "threshold_with_kwh"] == table.loc["N02", "threshold_without_kwh"]
+    assert table.loc["N01", "threshold_with_kwh"] >= table.loc["N01", "threshold_without_kwh"]
+
+
+def test_a_neighbourhood_with_every_value_imputed_has_no_version_without():
+    demand = pd.concat([_demand(), _site("N04", [(0, 0, 480, 2.0)])], ignore_index=True)
+    table = stress_with_and_without(prepare_readings(demand)).set_index("neighbourhood_id")
+    assert np.isnan(table.loc["N04", "stress_share_without"])
+    assert np.isnan(table.loc["N04", "stress_share_difference"])
+    assert table.loc["N01", "stress_share_without"] >= 0.0
