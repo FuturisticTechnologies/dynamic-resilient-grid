@@ -157,3 +157,17 @@ def test_the_limit_can_be_changed():
     assert flag_runs(shares, limit=0.05).set_index("run_id").loc["run_A", "above_limit"]
     with pytest.raises(ValueError, match="between 0 and 1"):
         flag_runs(shares, limit=1.5)
+
+
+def test_a_run_with_no_values_for_an_input_is_incomplete():
+    runs = flag_runs(share_per_run(_values())).set_index("run_id")
+    assert runs["incomplete"].to_dict() == {"run_A": False, "run_B": False, "run_C": True, "run_D": False}
+    assert runs.loc["run_C", "kinds_missing"] == "carbon_intensity"
+    # an incomplete run is not a failing one
+    assert not runs.loc["run_C", "above_limit"]
+
+
+def test_the_expected_inputs_can_be_narrowed():
+    shares = share_per_run(_values())
+    runs = flag_runs(shares, expected_kinds=("weather", "demand")).set_index("run_id")
+    assert not runs["incomplete"].any()

@@ -110,8 +110,14 @@ def _worst(part: pd.DataFrame) -> tuple[str, float]:
     return str(shares.idxmax()), float(shares.max())
 
 
-def flag_runs(shares: pd.DataFrame, limit: float = AGREED_LIMIT) -> pd.DataFrame:
-    """One row per run; ``above_limit`` is true when any input has more fallback than ``limit``."""
+def flag_runs(
+    shares: pd.DataFrame, limit: float = AGREED_LIMIT, expected_kinds: tuple[str, ...] = KINDS
+) -> pd.DataFrame:
+    """One row per run; ``above_limit`` is true when any input has more fallback than ``limit``.
+
+    ``kinds_missing`` names an expected input the run recorded no values for. Such a run cannot be
+    judged on that input, so it is marked ``incomplete`` instead of passing by default.
+    """
     if not 0.0 <= limit <= 1.0:
         raise ValueError("the agreed limit must be between 0 and 1")
     rows = []
@@ -120,6 +126,7 @@ def flag_runs(shares: pd.DataFrame, limit: float = AGREED_LIMIT) -> pd.DataFrame
         total = int(part["n_values"].sum())
         fallback = int(part["fallback_values"].sum())
         worst_kind, worst_share = _worst(part)
+        absent = [k for k in expected_kinds if k not in set(part["kind"])]
         rows.append(
             {
                 "run_id": run_id,
@@ -130,6 +137,8 @@ def flag_runs(shares: pd.DataFrame, limit: float = AGREED_LIMIT) -> pd.DataFrame
                 "worst_share": worst_share,
                 "kinds_above_limit": "; ".join(over["kind"]),
                 "above_limit": not over.empty,
+                "kinds_missing": "; ".join(absent),
+                "incomplete": bool(absent),
                 "limit": limit,
             }
         )
