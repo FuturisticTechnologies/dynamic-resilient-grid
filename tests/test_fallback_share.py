@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import pytest
 
@@ -15,6 +17,7 @@ from drg.analysis.fallback_share import (
     flag_runs,
     share_by_output,
     share_per_run,
+    write_fallback_report,
 )
 
 PERIOD = {"start": "2013-01-01", "end": "2013-12-31"}
@@ -209,3 +212,33 @@ def test_an_output_built_from_a_missing_input_says_which():
     assert table.loc[("run_C", "stress_events"), "inputs_missing"] == ""
     # the share is worked out from the inputs that were recorded
     assert table.loc[("run_C", "scenario_results"), "n_values"] == 1500
+
+
+def test_report_writes_the_tables_and_the_run_report_section(tmp_path):
+    result = write_fallback_report(_values(), tmp_path, period=PERIOD)
+    for name in ("fallback_share_by_input", "fallback_share_by_run", "fallback_share_by_output"):
+        assert (tmp_path / f"{name}.csv").exists()
+    section = json.loads((tmp_path / "run_report.json").read_text())["fallback_share"]
+    assert section["data_period"] == PERIOD
+    assert section["limit"] == 0.1
+    assert section["runs"] == 4
+    assert section["runs_above_limit"] == ["run_B", "run_D"]
+    assert section["runs_incomplete"] == ["run_C"]
+    assert section["share_fallback_by_run"]["run_B"] == 1.0
+    assert section["unclassified_values"] == 50
+    assert "output_table/stress_events" in section["outputs_above_limit"]["run_B"]
+    assert "dashboard_dataset/live_context" in section["outputs_above_limit"]["run_B"]
+    assert "run_A" not in section["outputs_above_limit"]
+    assert len(result["by_output"]) == 4 * (len(OUTPUT_TABLES) + len(DASHBOARD_DATASETS))
+
+
+def test_report_accepts_other_output_lists(tmp_path):
+    result = write_fallback_report(
+        _values(),
+        tmp_path,
+        period=PERIOD,
+        outputs={"stress_events": ("demand",)},
+        datasets={"live_context": ("weather",)},
+    )
+    assert set(result["by_output"]["output"]) == {"stress_events", "live_context"}
+    assert len(result["by_output"]) == 8
