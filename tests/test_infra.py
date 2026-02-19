@@ -64,3 +64,9 @@ def test_workbook_is_valid_json_with_the_required_tiles():
     titles = " ".join(str(item.get("content", {})) for item in workbook["items"])
     for tile in ("API latency", "cold start", "Nightly job", "Endpoint health"):
         assert tile.lower() in titles.lower(), tile
+
+
+def test_budget_alerts_at_50_80_and_100_percent():
+    budget = _read("budgets.bicep")
+    for threshold in (50, 80, 100):
+        assert f"threshold: {threshold}" in budget, f"missing {threshold}% alert"
