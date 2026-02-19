@@ -5,7 +5,13 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.fallback_share import check_values, classify_source, classify_sources, count_sources
+from drg.analysis.fallback_share import (
+    check_values,
+    classify_source,
+    classify_sources,
+    count_sources,
+    share_per_run,
+)
 
 PERIOD = {"start": "2013-01-01", "end": "2013-12-31"}
 
@@ -105,3 +111,24 @@ def test_counted_rows_can_be_stacked_into_the_values_table():
         [count_sources("r", "demand", demand), count_sources("r", "carbon_intensity", carbon)]
     )
     assert check_values(stacked)["n_values"].sum() == 8
+
+
+def test_share_of_fallback_per_run_and_kind():
+    shares = share_per_run(_values()).set_index(["run_id", "kind"])
+    assert shares.loc[("run_A", "demand"), "share_fallback"] == 0.0
+    assert shares.loc[("run_A", "weather"), "share_fallback"] == pytest.approx(0.04)
+    assert shares.loc[("run_A", "carbon_intensity"), "share_fallback"] == pytest.approx(30 / 480)
+    assert shares.loc[("run_B", "weather"), "share_fallback"] == 1.0
+    assert shares.loc[("run_B", "weather"), "n_values"] == 500
+
+
+def test_unclassified_values_are_reported_beside_the_fallback_share():
+    shares = share_per_run(_values()).set_index(["run_id", "kind"])
+    assert shares.loc[("run_C", "weather"), "unclassified_values"] == 50
+    assert shares.loc[("run_C", "weather"), "share_unclassified"] == pytest.approx(0.1)
+    assert shares.loc[("run_C", "weather"), "share_fallback"] == 0.0
+
+
+def test_a_kind_with_no_rows_is_not_in_the_table():
+    shares = share_per_run(_values())
+    assert ("run_C", "carbon_intensity") not in set(zip(shares["run_id"], shares["kind"]))
