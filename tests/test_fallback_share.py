@@ -192,3 +192,20 @@ def test_dashboard_datasets_use_their_own_inputs():
     assert table.loc[("run_B", "live_context"), "share_fallback"] == 1.0
     assert not table.loc[("run_A", "live_context"), "above_limit"]
     assert (table.reset_index()["layer"] == "dashboard_dataset").all()
+
+
+def test_a_small_input_does_not_outweigh_a_large_one():
+    shares = share_per_run(_values())
+    table = share_by_output(shares, OUTPUT_TABLES).set_index(["run_id", "output"])
+    # run_D: 10 synthetic weather values with 1000 real demand values is 1%, not the 50% an average gives
+    assert table.loc[("run_D", "feature_table"), "share_fallback"] == pytest.approx(10 / 1010)
+    assert table.loc[("run_A", "feature_table"), "share_fallback"] == pytest.approx(20 / 1500)
+    assert table.loc[("run_A", "scenario_results"), "n_values"] == 1980
+
+
+def test_an_output_built_from_a_missing_input_says_which():
+    table = share_by_output(share_per_run(_values()), OUTPUT_TABLES).set_index(["run_id", "output"])
+    assert table.loc[("run_C", "scenario_results"), "inputs_missing"] == "carbon_intensity"
+    assert table.loc[("run_C", "stress_events"), "inputs_missing"] == ""
+    # the share is worked out from the inputs that were recorded
+    assert table.loc[("run_C", "scenario_results"), "n_values"] == 1500

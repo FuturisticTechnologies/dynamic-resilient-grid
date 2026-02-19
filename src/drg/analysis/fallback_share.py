@@ -183,10 +183,19 @@ def share_by_output(
                     "layer": layer,
                     "output": name,
                     "inputs": "; ".join(kinds),
-                    "share_fallback": float(used["share_fallback"].mean()),
+                    "n_values": int(used["n_values"].sum()),
+                    "fallback_values": int(used["fallback_values"].sum()),
+                    "share_fallback": _pooled_share(used),
+                    "inputs_missing": "; ".join(used.index[used["n_values"].isna()]),
                 }
             )
     table = pd.DataFrame(rows)
     table["above_limit"] = table["share_fallback"] > limit
     table["limit"] = limit
     return table
+
+
+def _pooled_share(used: pd.DataFrame) -> float:
+    """Fallback values over all values across the inputs of an output; a large input counts for more."""
+    total = used["n_values"].sum()
+    return float(used["fallback_values"].sum() / total) if total > 0 else float("nan")
