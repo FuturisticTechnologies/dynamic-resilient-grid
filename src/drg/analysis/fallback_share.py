@@ -68,3 +68,18 @@ def classify_sources(values: pd.DataFrame) -> pd.DataFrame:
     frame = check_values(values)
     frame["origin"] = [classify_source(k, s) for k, s in zip(frame["kind"], frame["source"])]
     return frame
+
+
+def count_sources(run_id: str, kind: str, frame: pd.DataFrame, source_col: str = "source") -> pd.DataFrame:
+    """Values-table rows for one run and kind, counted from the ``source`` column of a pipeline table.
+
+    A table with no source column, or a row with no label, is counted under ``unknown`` so that
+    it shows up as unclassified rather than disappearing from the share.
+    """
+    if source_col in frame.columns:
+        counts = frame[source_col].fillna("unknown").astype(str).value_counts()
+    else:
+        counts = pd.Series({"unknown": len(frame)}, dtype=int)
+    return pd.DataFrame(
+        {"run_id": run_id, "kind": kind, "source": counts.index.to_numpy(), "n_values": counts.to_numpy()}
+    )

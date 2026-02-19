@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.fallback_share import check_values, classify_source, classify_sources
+from drg.analysis.fallback_share import check_values, classify_source, classify_sources, count_sources
 
 PERIOD = {"start": "2013-01-01", "end": "2013-12-31"}
 
@@ -82,3 +82,26 @@ def test_the_same_label_can_mean_different_things_for_different_kinds():
 def test_an_unknown_source_is_never_counted_as_real():
     origins = classify_sources(_values()).set_index("source")["origin"]
     assert origins["mystery-feed"] == "unclassified"
+
+
+def test_counting_the_source_labels_of_a_pipeline_table():
+    weather = pd.DataFrame({"source": ["open-meteo-era5"] * 7 + ["synthetic"] * 3})
+    rows = count_sources("run_X", "weather", weather).set_index("source")
+    assert rows["n_values"].to_dict() == {"open-meteo-era5": 7, "synthetic": 3}
+    assert (rows["run_id"] == "run_X").all()
+
+
+def test_a_table_without_labels_is_counted_as_unknown():
+    rows = count_sources("run_X", "demand", pd.DataFrame({"demand_kwh": [1.0, 2.0, 3.0]}))
+    assert rows["source"].tolist() == ["unknown"]
+    assert rows["n_values"].tolist() == [3]
+    assert classify_sources(rows)["origin"].tolist() == ["unclassified"]
+
+
+def test_counted_rows_can_be_stacked_into_the_values_table():
+    demand = pd.DataFrame({"source": ["low-carbon-london"] * 4})
+    carbon = pd.DataFrame({"source": ["measured", None, "synthetic", "synthetic"]})
+    stacked = pd.concat(
+        [count_sources("r", "demand", demand), count_sources("r", "carbon_intensity", carbon)]
+    )
+    assert check_values(stacked)["n_values"].sum() == 8
