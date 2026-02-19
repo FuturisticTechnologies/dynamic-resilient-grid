@@ -100,3 +100,37 @@ def share_per_run(values: pd.DataFrame) -> pd.DataFrame:
     counts["share_fallback"] = counts["fallback_values"] / known
     counts["share_unclassified"] = counts["unclassified_values"] / known
     return counts.reset_index()
+
+
+def _worst(part: pd.DataFrame) -> tuple[str, float]:
+    """The kind with the highest fallback share in a run, and that share."""
+    shares = part.set_index("kind")["share_fallback"].dropna()
+    if shares.empty:
+        return "", float("nan")
+    return str(shares.idxmax()), float(shares.max())
+
+
+def flag_runs(shares: pd.DataFrame, limit: float = AGREED_LIMIT) -> pd.DataFrame:
+    """One row per run; ``above_limit`` is true when any input has more fallback than ``limit``."""
+    if not 0.0 <= limit <= 1.0:
+        raise ValueError("the agreed limit must be between 0 and 1")
+    rows = []
+    for run_id, part in shares.groupby("run_id", sort=True):
+        over = part[part["share_fallback"] > limit]
+        total = int(part["n_values"].sum())
+        fallback = int(part["fallback_values"].sum())
+        worst_kind, worst_share = _worst(part)
+        rows.append(
+            {
+                "run_id": run_id,
+                "n_values": total,
+                "fallback_values": fallback,
+                "share_fallback": fallback / total if total else float("nan"),
+                "worst_kind": worst_kind,
+                "worst_share": worst_share,
+                "kinds_above_limit": "; ".join(over["kind"]),
+                "above_limit": not over.empty,
+                "limit": limit,
+            }
+        )
+    return pd.DataFrame(rows)
