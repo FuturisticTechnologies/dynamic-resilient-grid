@@ -1,0 +1,65 @@
+"""Share of fallback and synthetic values per pipeline run and per output (DRG-243)."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from drg.analysis.fallback_share import check_values
+
+PERIOD = {"start": "2013-01-01", "end": "2013-12-31"}
+
+
+def _values() -> pd.DataFrame:
+    """Four runs.
+
+    run_A  live sources with a few interpolated weather and carbon values (4% and 6.25% fallback)
+    run_B  offline: everything synthetic
+    run_C  live, but a weather source the module does not know and no carbon values at all
+    run_D  a large real demand table and ten synthetic weather values
+    """
+    rows = [
+        ("run_A", "demand", "low-carbon-london", 1000),
+        ("run_A", "weather", "open-meteo-era5", 480),
+        ("run_A", "weather", "interpolated", 20),
+        ("run_A", "carbon_intensity", "measured", 450),
+        ("run_A", "carbon_intensity", "interpolated", 30),
+        ("run_B", "demand", "synthetic", 1000),
+        ("run_B", "weather", "synthetic", 500),
+        ("run_B", "carbon_intensity", "synthetic", 500),
+        ("run_C", "demand", "low-carbon-london", 1000),
+        ("run_C", "weather", "open-meteo-era5", 450),
+        ("run_C", "weather", "mystery-feed", 50),
+        ("run_D", "demand", "low-carbon-london", 1000),
+        ("run_D", "weather", "synthetic", 10),
+        ("run_D", "carbon_intensity", "measured", 500),
+    ]
+    return pd.DataFrame(rows, columns=["run_id", "kind", "source", "n_values"])
+
+
+def test_values_with_the_right_columns_pass():
+    checked = check_values(_values())
+    assert len(checked) == 14
+    assert checked["n_values"].dtype.kind == "i"
+
+
+def test_a_missing_column_is_rejected():
+    with pytest.raises(ValueError, match="missing"):
+        check_values(_values().drop(columns="source"))
+
+
+def test_an_unknown_kind_is_rejected():
+    values = _values()
+    values.loc[0, "kind"] = "gas_price"
+    with pytest.raises(ValueError, match="unknown kind"):
+        check_values(values)
+
+
+def test_a_negative_or_missing_count_is_rejected():
+    values = _values()
+    values.loc[0, "n_values"] = -1
+    with pytest.raises(ValueError, match="zero or more"):
+        check_values(values)
+    values.loc[0, "n_values"] = None
+    with pytest.raises(ValueError, match="zero or more"):
+        check_values(values)
