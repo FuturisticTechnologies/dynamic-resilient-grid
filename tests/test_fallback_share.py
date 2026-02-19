@@ -6,11 +6,14 @@ import pandas as pd
 import pytest
 
 from drg.analysis.fallback_share import (
+    DASHBOARD_DATASETS,
+    OUTPUT_TABLES,
     check_values,
     classify_source,
     classify_sources,
     count_sources,
     flag_runs,
+    share_by_output,
     share_per_run,
 )
 
@@ -171,3 +174,21 @@ def test_the_expected_inputs_can_be_narrowed():
     shares = share_per_run(_values())
     runs = flag_runs(shares, expected_kinds=("weather", "demand")).set_index("run_id")
     assert not runs["incomplete"].any()
+
+
+def test_the_share_of_an_output_comes_from_its_inputs():
+    shares = share_per_run(_values())
+    table = share_by_output(shares, OUTPUT_TABLES).set_index(["run_id", "output"])
+    assert table.loc[("run_A", "stress_events"), "share_fallback"] == 0.0
+    assert table.loc[("run_B", "stress_events"), "share_fallback"] == 1.0
+    assert not table.loc[("run_A", "feature_table"), "above_limit"]
+    assert table.loc[("run_B", "feature_table"), "above_limit"]
+    assert (table["layer"] == "output_table").all()
+
+
+def test_dashboard_datasets_use_their_own_inputs():
+    shares = share_per_run(_values())
+    table = share_by_output(shares, DASHBOARD_DATASETS, "dashboard_dataset").set_index(["run_id", "output"])
+    assert table.loc[("run_B", "live_context"), "share_fallback"] == 1.0
+    assert not table.loc[("run_A", "live_context"), "above_limit"]
+    assert (table.reset_index()["layer"] == "dashboard_dataset").all()
