@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from drg.analysis.fallback_share import check_values
+from drg.analysis.fallback_share import check_values, classify_source, classify_sources
 
 PERIOD = {"start": "2013-01-01", "end": "2013-12-31"}
 
@@ -63,3 +63,22 @@ def test_a_negative_or_missing_count_is_rejected():
     values.loc[0, "n_values"] = None
     with pytest.raises(ValueError, match="zero or more"):
         check_values(values)
+
+
+def test_sources_are_classified_by_kind():
+    assert classify_source("weather", "open-meteo-era5") == "real"
+    assert classify_source("weather", "climatology") == "fallback"
+    assert classify_source("carbon_intensity", "measured") == "real"
+    assert classify_source("carbon_intensity", "interpolated") == "fallback"
+    assert classify_source("demand", "synthetic") == "fallback"
+    assert classify_source("demand", "low-carbon-london") == "real"
+
+
+def test_the_same_label_can_mean_different_things_for_different_kinds():
+    assert classify_source("weather", "measured") == "unclassified"
+    assert classify_source("carbon_intensity", "observed") == "unclassified"
+
+
+def test_an_unknown_source_is_never_counted_as_real():
+    origins = classify_sources(_values()).set_index("source")["origin"]
+    assert origins["mystery-feed"] == "unclassified"
