@@ -17,7 +17,12 @@ The values table has one row per run, kind and source:
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import pandas as pd
+
+from drg.analysis.report_io import update_run_report, write_report_table
 
 KINDS = ("weather", "carbon_intensity", "demand")
 ORIGINS = ("real", "fallback", "unclassified")
@@ -199,3 +204,51 @@ def _pooled_share(used: pd.DataFrame) -> float:
     """Fallback values over all values across the inputs of an output; a large input counts for more."""
     total = used["n_values"].sum()
     return float(used["fallback_values"].sum() / total) if total > 0 else float("nan")
+
+
+def write_fallback_report(
+    values: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    period: dict[str, str],
+    run_report: str | Path | None = None,
+    limit: float = AGREED_LIMIT,
+    outputs: dict[str, tuple[str, ...]] | None = None,
+    datasets: dict[str, tuple[str, ...]] | None = None,
+) -> dict[str, Any]:
+    """Write the share tables as CSV and add the flagged runs to the run report.
+
+    ``period`` is the date range of the data the runs used; the values table carries no dates of its own.
+    """
+    shares = share_per_run(values)
+    runs = flag_runs(shares, limit)
+    by_output = pd.concat(
+        [
+            share_by_output(shares, OUTPUT_TABLES if outputs is None else outputs, "output_table", limit),
+            share_by_output(
+                shares, DASHBOARD_DATASETS if datasets is None else datasets, "dashboard_dataset", limit
+            ),
+        ],
+        ignore_index=True,
+    )
+    write_report_table(shares, report_dir, "fallback_share_by_input")
+    write_report_table(runs, report_dir, "fallback_share_by_run")
+    write_report_table(by_output, report_dir, "fallback_share_by_output")
+    over = by_output[by_output["above_limit"]]
+    summary = {
+        "limit": limit,
+        "runs": int(len(runs)),
+        "runs_above_limit": runs.loc[runs["above_limit"], "run_id"].astype(str).tolist(),
+        "runs_incomplete": runs.loc[runs["incomplete"], "run_id"].astype(str).tolist(),
+        "share_fallback_by_run": {
+            str(r): round(float(s), 4) for r, s in zip(runs["run_id"], runs["share_fallback"])
+        },
+        "outputs_above_limit": {
+            str(run): sorted(f"{row.layer}/{row.output}" for row in part.itertuples())
+            for run, part in over.groupby("run_id")
+        },
+        "unclassified_values": int(shares["unclassified_values"].sum()),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "fallback_share", summary, period)
+    return {"shares": shares, "runs": runs, "by_output": by_output, "summary": summary}
