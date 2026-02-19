@@ -17,6 +17,8 @@ The values table has one row per run, kind and source:
 
 from __future__ import annotations
 
+import pandas as pd
+
 KINDS = ("weather", "carbon_intensity", "demand")
 ORIGINS = ("real", "fallback", "unclassified")
 # the sources that are the real thing for each kind
@@ -34,3 +36,19 @@ FALLBACK_SOURCES = {
 # agreed limit: a run with more than this share of fallback values in any input is flagged
 AGREED_LIMIT = 0.10
 REQUIRED_COLUMNS = ("run_id", "kind", "source", "n_values")
+
+
+def check_values(values: pd.DataFrame) -> pd.DataFrame:
+    """The values table with its columns checked: known kinds and a count of zero or more."""
+    missing = [c for c in REQUIRED_COLUMNS if c not in values.columns]
+    if missing:
+        raise ValueError(f"values table is missing {missing}")
+    frame = values[list(REQUIRED_COLUMNS)].copy()
+    unknown = sorted(set(frame["kind"]) - set(KINDS))
+    if unknown:
+        raise ValueError(f"unknown kind {unknown}; expected one of {list(KINDS)}")
+    counts = pd.to_numeric(frame["n_values"], errors="coerce")
+    if counts.isna().any() or (counts < 0).any():
+        raise ValueError("n_values must be a number of zero or more")
+    frame["n_values"] = counts.astype(int)
+    return frame
