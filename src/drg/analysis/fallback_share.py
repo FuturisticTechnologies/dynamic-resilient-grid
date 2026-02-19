@@ -83,3 +83,20 @@ def count_sources(run_id: str, kind: str, frame: pd.DataFrame, source_col: str =
     return pd.DataFrame(
         {"run_id": run_id, "kind": kind, "source": counts.index.to_numpy(), "n_values": counts.to_numpy()}
     )
+
+
+def share_per_run(values: pd.DataFrame) -> pd.DataFrame:
+    """Real, fallback and unclassified values and the fallback share, per run and kind."""
+    frame = classify_sources(values)
+    counts = (
+        frame.groupby(["run_id", "kind", "origin"])["n_values"]
+        .sum()
+        .unstack(fill_value=0)
+        .reindex(columns=list(ORIGINS), fill_value=0)
+        .rename(columns={o: f"{o}_values" for o in ORIGINS})
+    )
+    counts["n_values"] = counts.sum(axis=1)
+    known = counts["n_values"].where(counts["n_values"] > 0)
+    counts["share_fallback"] = counts["fallback_values"] / known
+    counts["share_unclassified"] = counts["unclassified_values"] / known
+    return counts.reset_index()
