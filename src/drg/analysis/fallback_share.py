@@ -52,3 +52,19 @@ def check_values(values: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("n_values must be a number of zero or more")
     frame["n_values"] = counts.astype(int)
     return frame
+
+
+def classify_source(kind: str, source: str) -> str:
+    """``real``, ``fallback`` or ``unclassified`` (a source the lists above do not name)."""
+    if source in FALLBACK_SOURCES[kind]:
+        return "fallback"
+    if source in REAL_SOURCES[kind]:
+        return "real"
+    return "unclassified"
+
+
+def classify_sources(values: pd.DataFrame) -> pd.DataFrame:
+    """The values table with an ``origin`` column."""
+    frame = check_values(values)
+    frame["origin"] = [classify_source(k, s) for k, s in zip(frame["kind"], frame["source"])]
+    return frame
