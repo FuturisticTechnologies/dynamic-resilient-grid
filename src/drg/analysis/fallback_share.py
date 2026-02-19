@@ -143,3 +143,50 @@ def flag_runs(
             }
         )
     return pd.DataFrame(rows)
+
+
+# the output tables of a run and the inputs each is built from
+OUTPUT_TABLES = {
+    "feature_table": ("demand", "weather"),
+    "forecast_test": ("demand", "weather"),
+    "stress_events": ("demand",),
+    "stress_summary": ("demand",),
+    "scenario_results": ("demand", "weather", "carbon_intensity"),
+    "scenario_sweep": ("demand", "weather", "carbon_intensity"),
+    "sensitivity_grid": ("demand", "weather"),
+}
+# the datasets the dashboard reads and the inputs each is built from
+DASHBOARD_DATASETS = {
+    "neighbourhood_demand": ("demand",),
+    "stress_events": ("demand",),
+    "forecast_test": ("demand", "weather"),
+    "scenario_results": ("demand", "weather", "carbon_intensity"),
+    "live_context": ("weather", "carbon_intensity"),
+}
+
+
+def share_by_output(
+    shares: pd.DataFrame,
+    outputs: dict[str, tuple[str, ...]],
+    layer: str = "output_table",
+    limit: float = AGREED_LIMIT,
+) -> pd.DataFrame:
+    """Fallback share of each output (or dashboard dataset) in each run, from the inputs it is built from."""
+    rows = []
+    for run_id, part in shares.groupby("run_id", sort=True):
+        by_kind = part.set_index("kind")
+        for name, kinds in outputs.items():
+            used = by_kind.reindex(list(kinds))
+            rows.append(
+                {
+                    "run_id": run_id,
+                    "layer": layer,
+                    "output": name,
+                    "inputs": "; ".join(kinds),
+                    "share_fallback": float(used["share_fallback"].mean()),
+                }
+            )
+    table = pd.DataFrame(rows)
+    table["above_limit"] = table["share_fallback"] > limit
+    table["limit"] = limit
+    return table
