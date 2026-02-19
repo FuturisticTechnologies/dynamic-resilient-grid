@@ -10,6 +10,7 @@ from drg.analysis.fallback_share import (
     classify_source,
     classify_sources,
     count_sources,
+    flag_runs,
     share_per_run,
 )
 
@@ -132,3 +133,27 @@ def test_unclassified_values_are_reported_beside_the_fallback_share():
 def test_a_kind_with_no_rows_is_not_in_the_table():
     shares = share_per_run(_values())
     assert ("run_C", "carbon_intensity") not in set(zip(shares["run_id"], shares["kind"]))
+
+
+def test_only_the_offline_run_is_above_the_limit():
+    runs = flag_runs(share_per_run(_values())).set_index("run_id")
+    assert runs["above_limit"].to_dict() == {"run_A": False, "run_B": True, "run_C": False, "run_D": True}
+    assert runs.loc["run_B", "kinds_above_limit"] == "carbon_intensity; demand; weather"
+    assert runs.loc["run_B", "share_fallback"] == 1.0
+    assert runs.loc["run_A", "worst_kind"] == "carbon_intensity"
+    assert runs.loc["run_A", "worst_share"] == pytest.approx(30 / 480)
+
+
+def test_one_bad_input_is_enough_to_flag_a_run():
+    runs = flag_runs(share_per_run(_values())).set_index("run_id")
+    # the weather of run_D is all synthetic, though demand and carbon are real and make up most of the values
+    assert runs.loc["run_D", "kinds_above_limit"] == "weather"
+    assert runs.loc["run_D", "share_fallback"] < 0.01
+
+
+def test_the_limit_can_be_changed():
+    shares = share_per_run(_values())
+    assert not flag_runs(shares, limit=0.07).set_index("run_id").loc["run_A", "above_limit"]
+    assert flag_runs(shares, limit=0.05).set_index("run_id").loc["run_A", "above_limit"]
+    with pytest.raises(ValueError, match="between 0 and 1"):
+        flag_runs(shares, limit=1.5)
