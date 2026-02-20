@@ -13,6 +13,8 @@ from drg.analysis.horizon_error import (
     error_by_horizon,
     error_growth,
     growth_by_half_hour,
+    least_reliable_half_hours,
+    least_reliable_neighbourhoods,
 )
 
 START = pd.Timestamp("2013-03-04")
@@ -175,3 +177,26 @@ def test_growth_by_half_hour():
     night = growth[(growth["neighbourhood_id"] == "N01") & (growth["slot"] == 4)].iloc[0]
     assert night["mae_growth"] == pytest.approx(0.0)
     assert growth[growth["neighbourhood_id"] == "N02"]["mae_growth"].abs().max() == pytest.approx(0.0)
+
+
+def test_the_least_reliable_neighbourhood_is_ranked_first_and_flagged():
+    aligned = align_forecasts(_actual(), _forecasts())
+    ranked = least_reliable_neighbourhoods(error_by_horizon(aligned))
+    assert ranked["neighbourhood_id"].tolist() == ["N01", "N02"]
+    assert ranked["rank"].tolist() == [1, 2]
+    assert ranked["above_limit"].tolist() == [True, False]
+    assert ranked.loc[0, "wape"] == pytest.approx(5 / 3 / 10)
+
+
+def test_the_least_reliable_half_hours_are_the_evening_ones():
+    aligned = align_forecasts(_actual(), _forecasts())
+    ranked = least_reliable_half_hours(error_by_half_hour(aligned), top=8)
+    assert ranked["neighbourhood_id"].unique().tolist() == ["N01"]
+    assert ranked["slot"].tolist() == list(range(34, 42))
+    assert ranked["time"].iloc[0] == "17:00"
+    assert ranked["above_limit"].all()
+
+
+def test_ranking_asks_for_no_more_rows_than_there_are():
+    aligned = align_forecasts(_actual(), _forecasts())
+    assert len(least_reliable_neighbourhoods(error_by_horizon(aligned), top=10)) == 2
