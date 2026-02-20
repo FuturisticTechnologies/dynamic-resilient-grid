@@ -6,7 +6,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.horizon_error import align_forecasts, common_targets, error_by_horizon, error_growth
+from drg.analysis.horizon_error import (
+    align_forecasts,
+    common_targets,
+    error_by_half_hour,
+    error_by_horizon,
+    error_growth,
+    growth_by_half_hour,
+)
 
 START = pd.Timestamp("2013-03-04")
 LEVELS = {"N01": 10.0, "N02": 5.0}
@@ -146,3 +153,25 @@ def test_common_targets_keeps_the_same_half_hours_for_both_horizons():
     counts = common.groupby(["neighbourhood_id", "horizon"]).size()
     assert counts.tolist() == [7 * 48] * 4
     assert common["timestamp"].min() == START + pd.Timedelta(days=7)
+
+
+def test_error_by_half_hour_shows_the_evening_gap():
+    by_slot = error_by_half_hour(align_forecasts(_actual(), _forecasts())).set_index(
+        ["neighbourhood_id", "horizon", "slot"]
+    )
+    assert len(by_slot) == 2 * 2 * 48
+    assert by_slot.loc[("N01", "week_ahead", 36), "mae"] == pytest.approx(5.0)
+    assert by_slot.loc[("N01", "week_ahead", 36), "wape"] == pytest.approx(0.5)
+    assert by_slot.loc[("N01", "week_ahead", 36), "time"] == "18:00"
+    assert by_slot.loc[("N01", "week_ahead", 4), "mae"] == pytest.approx(1.0)
+    assert by_slot.loc[("N01", "day_ahead", 36), "mae"] == pytest.approx(1.0)
+    assert by_slot.loc[("N01", "week_ahead", 36), "targets"] == 7
+
+
+def test_growth_by_half_hour():
+    growth = growth_by_half_hour(error_by_half_hour(align_forecasts(_actual(), _forecasts())))
+    evening = growth[(growth["neighbourhood_id"] == "N01") & (growth["slot"] == 36)].iloc[0]
+    assert evening["mae_growth"] == pytest.approx(4.0)
+    night = growth[(growth["neighbourhood_id"] == "N01") & (growth["slot"] == 4)].iloc[0]
+    assert night["mae_growth"] == pytest.approx(0.0)
+    assert growth[growth["neighbourhood_id"] == "N02"]["mae_growth"].abs().max() == pytest.approx(0.0)
