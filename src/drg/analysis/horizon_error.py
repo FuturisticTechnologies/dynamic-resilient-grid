@@ -20,9 +20,39 @@ A half-hour *slot* runs from 0 (00:00) to 47 (23:30).
 
 from __future__ import annotations
 
+import pandas as pd
+
 # the horizons and how far ahead each is, in half-hours
 HORIZONS = {"day_ahead": 48, "week_ahead": 336}
 # agreed limit: a week-ahead forecast with a weighted error above this share of demand is not reliable
 AGREED_WAPE = 0.15
 FORECAST_COLUMNS = ("timestamp", "neighbourhood_id", "horizon", "forecast_kwh")
 ACTUAL_COLUMNS = ("timestamp", "neighbourhood_id", "demand_kwh")
+
+
+def _require(frame: pd.DataFrame, columns: tuple[str, ...], name: str) -> None:
+    missing = [c for c in columns if c not in frame.columns]
+    if missing:
+        raise ValueError(f"{name} table is missing {missing}")
+
+
+def align_forecasts(actual: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFrame:
+    """Each forecast beside the demand it was a forecast of, with its error and half-hour slot."""
+    _require(actual, ACTUAL_COLUMNS, "actual demand")
+    _require(forecasts, FORECAST_COLUMNS, "forecast")
+    unknown = sorted(set(forecasts["horizon"]) - set(HORIZONS))
+    if unknown:
+        raise ValueError(f"unknown horizon {unknown}; expected one of {list(HORIZONS)}")
+    truth = actual[list(ACTUAL_COLUMNS)].dropna().copy()
+    truth["timestamp"] = pd.to_datetime(truth["timestamp"])
+    truth = truth.drop_duplicates(["timestamp", "neighbourhood_id"])
+    issued = forecasts[list(FORECAST_COLUMNS)].dropna().copy()
+    issued["timestamp"] = pd.to_datetime(issued["timestamp"])
+    issued = issued.drop_duplicates(["timestamp", "neighbourhood_id", "horizon"])
+    paired = issued.merge(truth, on=["timestamp", "neighbourhood_id"], how="inner")
+    if paired.empty:
+        raise ValueError("no forecast matches a half-hour of actual demand")
+    paired["error_kwh"] = paired["forecast_kwh"] - paired["demand_kwh"]
+    paired["abs_error_kwh"] = paired["error_kwh"].abs()
+    paired["slot"] = paired["timestamp"].dt.hour * 2 + paired["timestamp"].dt.minute // 30
+    return paired.sort_values(["neighbourhood_id", "horizon", "timestamp"]).reset_index(drop=True)
