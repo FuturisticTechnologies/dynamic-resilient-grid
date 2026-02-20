@@ -153,3 +153,30 @@ def least_reliable_half_hours(
 ) -> pd.DataFrame:
     """The neighbourhood and half-hour pairs whose week-ahead forecast has the highest weighted error."""
     return _rank(by_half_hour, ["neighbourhood_id", "slot"], limit, top)
+
+
+def seasonal_naive_forecasts(demand: pd.DataFrame) -> pd.DataFrame:
+    """The seasonal naive forecast at both horizons: demand a day (or a week) before the target half-hour.
+
+    This is the baseline model's forecast, and the forecast table to use when the trained model has not
+    been run at the two horizons. A target whose earlier half-hour is missing gets no forecast.
+    """
+    _require(demand, ACTUAL_COLUMNS, "demand")
+    frame = demand[list(ACTUAL_COLUMNS)].dropna().copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    parts = []
+    for nid, part in frame.groupby("neighbourhood_id", sort=True):
+        series = part.drop_duplicates("timestamp").set_index("timestamp")["demand_kwh"].sort_index()
+        for horizon, lag in HORIZONS.items():
+            earlier = series.reindex(series.index - pd.Timedelta(minutes=30 * lag)).to_numpy()
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "timestamp": series.index,
+                        "neighbourhood_id": nid,
+                        "horizon": horizon,
+                        "forecast_kwh": earlier,
+                    }
+                ).dropna(subset=["forecast_kwh"])
+            )
+    return pd.concat(parts, ignore_index=True)

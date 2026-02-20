@@ -15,6 +15,7 @@ from drg.analysis.horizon_error import (
     growth_by_half_hour,
     least_reliable_half_hours,
     least_reliable_neighbourhoods,
+    seasonal_naive_forecasts,
 )
 
 START = pd.Timestamp("2013-03-04")
@@ -200,3 +201,40 @@ def test_the_least_reliable_half_hours_are_the_evening_ones():
 def test_ranking_asks_for_no_more_rows_than_there_are():
     aligned = align_forecasts(_actual(), _forecasts())
     assert len(least_reliable_neighbourhoods(error_by_horizon(aligned), top=10)) == 2
+
+
+def _ramp() -> pd.DataFrame:
+    """Ten days where each half-hour has its own value: 100 * day + slot."""
+    stamps = pd.date_range(START, periods=10 * 48, freq="30min")
+    value = ((stamps - START).days * 100 + stamps.hour * 2 + stamps.minute // 30).to_numpy()
+    return pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N01", "demand_kwh": value.astype(float)})
+
+
+def test_seasonal_naive_looks_one_day_and_one_week_back():
+    demand = _ramp()
+    forecasts = seasonal_naive_forecasts(demand)
+    day = forecasts[forecasts["horizon"] == "day_ahead"]
+    week = forecasts[forecasts["horizon"] == "week_ahead"]
+    assert len(day) == 9 * 48
+    assert len(week) == 3 * 48
+    target = START + pd.Timedelta(days=8, hours=18)
+    assert day.set_index("timestamp").loc[target, "forecast_kwh"] == 700 + 36
+    assert week.set_index("timestamp").loc[target, "forecast_kwh"] == 100 + 36
+
+
+def test_a_missing_earlier_half_hour_gives_no_forecast():
+    demand = _ramp()
+    demand = demand[demand["timestamp"].dt.normalize() != START + pd.Timedelta(days=3)]
+    day = seasonal_naive_forecasts(demand).query("horizon == 'day_ahead'")
+    assert START + pd.Timedelta(days=3, hours=6) not in set(day["timestamp"])
+    assert START + pd.Timedelta(days=4, hours=6) not in set(day["timestamp"])
+    assert START + pd.Timedelta(days=5, hours=6) in set(day["timestamp"])
+
+
+def test_the_naive_forecasts_can_be_scored():
+    demand = _ramp()
+    aligned = align_forecasts(demand, seasonal_naive_forecasts(demand))
+    by_horizon = error_by_horizon(aligned).set_index("horizon")
+    assert by_horizon.loc["day_ahead", "mae"] == pytest.approx(100.0)
+    assert by_horizon.loc["week_ahead", "mae"] == pytest.approx(700.0)
+    assert by_horizon.loc["day_ahead", "bias"] == pytest.approx(-100.0)
