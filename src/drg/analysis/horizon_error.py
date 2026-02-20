@@ -20,6 +20,7 @@ A half-hour *slot* runs from 0 (00:00) to 47 (23:30).
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 # the horizons and how far ahead each is, in half-hours
@@ -56,3 +57,22 @@ def align_forecasts(actual: pd.DataFrame, forecasts: pd.DataFrame) -> pd.DataFra
     paired["abs_error_kwh"] = paired["error_kwh"].abs()
     paired["slot"] = paired["timestamp"].dt.hour * 2 + paired["timestamp"].dt.minute // 30
     return paired.sort_values(["neighbourhood_id", "horizon", "timestamp"]).reset_index(drop=True)
+
+
+def error_by_horizon(aligned: pd.DataFrame) -> pd.DataFrame:
+    """Error measures per neighbourhood and horizon: mae, rmse, wape and bias."""
+    rows = []
+    for (nid, horizon), part in aligned.groupby(["neighbourhood_id", "horizon"], sort=True):
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "horizon": horizon,
+                "targets": len(part),
+                "mean_demand_kwh": float(part["demand_kwh"].mean()),
+                "mae": float(part["abs_error_kwh"].mean()),
+                "rmse": float(np.sqrt((part["error_kwh"] ** 2).mean())),
+                "wape": float(part["abs_error_kwh"].sum() / part["demand_kwh"].sum()),
+                "bias": float(part["error_kwh"].mean()),
+            }
+        )
+    return pd.DataFrame(rows)
