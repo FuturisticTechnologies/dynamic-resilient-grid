@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.horizon_error import align_forecasts, error_by_horizon
+from drg.analysis.horizon_error import align_forecasts, error_by_horizon, error_growth
 
 START = pd.Timestamp("2013-03-04")
 LEVELS = {"N01": 10.0, "N02": 5.0}
@@ -121,3 +121,12 @@ def test_error_per_neighbourhood_and_horizon():
     assert week["wape"] == pytest.approx((40 * 1.0 + 8 * 5.0) / 48 / 10.0)
     assert week["targets"] == 7 * 48
     assert table.loc[("N02", "week_ahead"), "wape"] == pytest.approx(0.1)
+
+
+def test_error_grows_from_day_ahead_to_week_ahead():
+    growth = error_growth(align_forecasts(_actual(), _forecasts())).set_index("neighbourhood_id")
+    assert growth.loc["N01", "mae_growth"] == pytest.approx(5 / 3 - 1.0)
+    assert growth.loc["N01", "mae_growth_ratio"] == pytest.approx(5 / 3)
+    assert growth.loc["N01", "wape_growth"] == pytest.approx(5 / 3 / 10 - 0.1)
+    assert growth.loc["N02", "mae_growth"] == pytest.approx(0.0)
+    assert growth.loc["N02", "mae_growth_ratio"] == pytest.approx(1.0)
