@@ -23,6 +23,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from drg.analysis.peak_timing import slot_to_clock
+
 # the horizons and how far ahead each is, in half-hours
 HORIZONS = {"day_ahead": 48, "week_ahead": 336}
 # agreed limit: a week-ahead forecast with a weighted error above this share of demand is not reliable
@@ -100,3 +102,30 @@ def common_targets(aligned: pd.DataFrame) -> pd.DataFrame:
     """
     covered = aligned.groupby(["neighbourhood_id", "timestamp"])["horizon"].transform("nunique")
     return aligned[covered == len(HORIZONS)]
+
+
+def error_by_half_hour(aligned: pd.DataFrame) -> pd.DataFrame:
+    """Error for each half-hour of the day, per neighbourhood and horizon, on the common targets."""
+    table = (
+        common_targets(aligned)
+        .groupby(["neighbourhood_id", "horizon", "slot"], sort=True)
+        .agg(
+            targets=("abs_error_kwh", "size"),
+            mae=("abs_error_kwh", "mean"),
+            abs_error_kwh=("abs_error_kwh", "sum"),
+            demand_kwh=("demand_kwh", "sum"),
+            bias=("error_kwh", "mean"),
+        )
+        .reset_index()
+    )
+    table["wape"] = table["abs_error_kwh"] / table["demand_kwh"].where(table["demand_kwh"] > 0)
+    table["time"] = table["slot"].map(slot_to_clock)
+    return table.drop(columns=["abs_error_kwh", "demand_kwh"])
+
+
+def growth_by_half_hour(by_half_hour: pd.DataFrame) -> pd.DataFrame:
+    """The week-ahead error less the day-ahead error at each half-hour of the day, per neighbourhood."""
+    wide = by_half_hour.pivot(index=["neighbourhood_id", "slot", "time"], columns="horizon", values="mae")
+    table = wide.rename(columns={h: f"mae_{h}" for h in HORIZONS}).reset_index()
+    table["mae_growth"] = table["mae_week_ahead"] - table["mae_day_ahead"]
+    return table
