@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.horizon_error import align_forecasts, error_by_horizon, error_growth
+from drg.analysis.horizon_error import align_forecasts, common_targets, error_by_horizon, error_growth
 
 START = pd.Timestamp("2013-03-04")
 LEVELS = {"N01": 10.0, "N02": 5.0}
@@ -130,3 +130,19 @@ def test_error_grows_from_day_ahead_to_week_ahead():
     assert growth.loc["N01", "wape_growth"] == pytest.approx(5 / 3 / 10 - 0.1)
     assert growth.loc["N02", "mae_growth"] == pytest.approx(0.0)
     assert growth.loc["N02", "mae_growth_ratio"] == pytest.approx(1.0)
+
+
+def test_growth_only_compares_targets_forecast_at_both_horizons():
+    # the first six days only have day-ahead forecasts, and those are bad; they must not count
+    growth = error_growth(align_forecasts(_actual(), _forecasts(early_day_error=3.0))).set_index(
+        "neighbourhood_id"
+    )
+    assert growth.loc["N01", "mae_day_ahead"] == pytest.approx(1.0)
+    assert growth.loc["N01", "mae_growth_ratio"] == pytest.approx(5 / 3)
+
+
+def test_common_targets_keeps_the_same_half_hours_for_both_horizons():
+    common = common_targets(align_forecasts(_actual(), _forecasts()))
+    counts = common.groupby(["neighbourhood_id", "horizon"]).size()
+    assert counts.tolist() == [7 * 48] * 4
+    assert common["timestamp"].min() == START + pd.Timedelta(days=7)
