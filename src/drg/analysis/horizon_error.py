@@ -20,10 +20,14 @@ A half-hour *slot* runs from 0 (00:00) to 47 (23:30).
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
 from drg.analysis.peak_timing import slot_to_clock
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
 
 # the horizons and how far ahead each is, in half-hours
 HORIZONS = {"day_ahead": 48, "week_ahead": 336}
@@ -180,3 +184,57 @@ def seasonal_naive_forecasts(demand: pd.DataFrame) -> pd.DataFrame:
                 ).dropna(subset=["forecast_kwh"])
             )
     return pd.concat(parts, ignore_index=True)
+
+
+def _by_neighbourhood(table: pd.DataFrame, horizon: str, column: str) -> dict[str, float]:
+    part = table[table["horizon"] == horizon]
+    return {str(n): round(float(v), 4) for n, v in zip(part["neighbourhood_id"], part[column])}
+
+
+def write_horizon_report(
+    actual: pd.DataFrame,
+    forecasts: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    limit: float = AGREED_WAPE,
+    top: int = 5,
+) -> dict[str, Any]:
+    """Write the error tables as CSV and add the week-ahead summary to the run report."""
+    aligned = align_forecasts(actual, forecasts)
+    by_horizon = error_by_horizon(aligned)
+    growth = error_growth(aligned)
+    by_half_hour = error_by_half_hour(aligned)
+    sites = least_reliable_neighbourhoods(by_horizon, limit, top)
+    slots = least_reliable_half_hours(by_half_hour, limit, top * 2)
+    write_report_table(by_horizon, report_dir, "horizon_error_by_neighbourhood")
+    write_report_table(growth, report_dir, "horizon_error_growth")
+    write_report_table(by_half_hour, report_dir, "horizon_error_by_half_hour")
+    write_report_table(growth_by_half_hour(by_half_hour), report_dir, "horizon_error_growth_by_half_hour")
+    write_report_table(sites, report_dir, "horizon_least_reliable_neighbourhoods")
+    write_report_table(slots, report_dir, "horizon_least_reliable_half_hours")
+    summary = {
+        "agreed_wape": limit,
+        "wape_day_ahead": _by_neighbourhood(by_horizon, "day_ahead", "wape"),
+        "wape_week_ahead": _by_neighbourhood(by_horizon, "week_ahead", "wape"),
+        "mae_growth_ratio": {
+            str(n): None if pd.isna(r) else round(float(r), 3)
+            for n, r in zip(growth["neighbourhood_id"], growth["mae_growth_ratio"])
+        },
+        "least_reliable_neighbourhoods": sites.loc[sites["above_limit"], "neighbourhood_id"]
+        .astype(str)
+        .tolist(),
+        "least_reliable_half_hours": [
+            f"{row.neighbourhood_id} {row.time}" for row in slots[slots["above_limit"]].itertuples()
+        ],
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "horizon_error", summary, data_period(aligned))
+    return {
+        "by_horizon": by_horizon,
+        "growth": growth,
+        "by_half_hour": by_half_hour,
+        "least_reliable_neighbourhoods": sites,
+        "least_reliable_half_hours": slots,
+        "summary": summary,
+    }
