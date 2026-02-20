@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from drg.analysis.horizon_error import align_forecasts
+from drg.analysis.horizon_error import align_forecasts, error_by_horizon
 
 START = pd.Timestamp("2013-03-04")
 LEVELS = {"N01": 10.0, "N02": 5.0}
@@ -106,3 +106,18 @@ def test_missing_columns_and_unknown_horizons_are_rejected():
     odd = _forecasts().assign(horizon="month_ahead")
     with pytest.raises(ValueError, match="unknown horizon"):
         align_forecasts(_actual(), odd)
+
+
+def test_error_per_neighbourhood_and_horizon():
+    table = error_by_horizon(align_forecasts(_actual(), _forecasts())).set_index(
+        ["neighbourhood_id", "horizon"]
+    )
+    day = table.loc[("N01", "day_ahead")]
+    assert (day["mae"], day["bias"], day["rmse"]) == pytest.approx((1.0, 1.0, 1.0))
+    assert day["wape"] == pytest.approx(0.1)
+    week = table.loc[("N01", "week_ahead")]
+    assert week["mae"] == pytest.approx((40 * 1.0 + 8 * 5.0) / 48)
+    assert week["rmse"] == pytest.approx(np.sqrt((40 * 1.0 + 8 * 25.0) / 48))
+    assert week["wape"] == pytest.approx((40 * 1.0 + 8 * 5.0) / 48 / 10.0)
+    assert week["targets"] == 7 * 48
+    assert table.loc[("N02", "week_ahead"), "wape"] == pytest.approx(0.1)
