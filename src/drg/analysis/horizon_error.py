@@ -80,7 +80,7 @@ def error_by_horizon(aligned: pd.DataFrame) -> pd.DataFrame:
 
 def error_growth(aligned: pd.DataFrame) -> pd.DataFrame:
     """How much larger the week-ahead error is than the day-ahead error, per neighbourhood."""
-    by_horizon = error_by_horizon(aligned)
+    by_horizon = error_by_horizon(common_targets(aligned))
     wide = by_horizon.pivot(index="neighbourhood_id", columns="horizon", values=["mae", "wape"])
     wide.columns = [f"{measure}_{horizon}" for measure, horizon in wide.columns]
     table = wide.reset_index()
@@ -90,3 +90,13 @@ def error_growth(aligned: pd.DataFrame) -> pd.DataFrame:
     )
     table["wape_growth"] = table["wape_week_ahead"] - table["wape_day_ahead"]
     return table
+
+
+def common_targets(aligned: pd.DataFrame) -> pd.DataFrame:
+    """Keep the target half-hours that have a forecast at every horizon, so horizons compare like for like.
+
+    Day-ahead forecasts exist for days that week-ahead forecasts cannot reach (the first week of the
+    data), and those days are not a fair part of the comparison.
+    """
+    covered = aligned.groupby(["neighbourhood_id", "timestamp"])["horizon"].transform("nunique")
+    return aligned[covered == len(HORIZONS)]
