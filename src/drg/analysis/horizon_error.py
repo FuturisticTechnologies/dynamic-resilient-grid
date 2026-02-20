@@ -76,3 +76,17 @@ def error_by_horizon(aligned: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def error_growth(aligned: pd.DataFrame) -> pd.DataFrame:
+    """How much larger the week-ahead error is than the day-ahead error, per neighbourhood."""
+    by_horizon = error_by_horizon(aligned)
+    wide = by_horizon.pivot(index="neighbourhood_id", columns="horizon", values=["mae", "wape"])
+    wide.columns = [f"{measure}_{horizon}" for measure, horizon in wide.columns]
+    table = wide.reset_index()
+    table["mae_growth"] = table["mae_week_ahead"] - table["mae_day_ahead"]
+    table["mae_growth_ratio"] = table["mae_week_ahead"] / table["mae_day_ahead"].where(
+        table["mae_day_ahead"] > 0
+    )
+    table["wape_growth"] = table["wape_week_ahead"] - table["wape_day_ahead"]
+    return table
