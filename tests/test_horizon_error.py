@@ -1,0 +1,108 @@
+"""Forecast error at the day-ahead and week-ahead horizons (DRG-244)."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from drg.analysis.horizon_error import align_forecasts
+
+START = pd.Timestamp("2013-03-04")
+LEVELS = {"N01": 10.0, "N02": 5.0}
+DAYS = 14
+
+
+def _actual() -> pd.DataFrame:
+    """Fourteen days of flat demand: 10 kWh for N01 and 5 kWh for N02."""
+    stamps = pd.date_range(START, periods=DAYS * 48, freq="30min")
+    return pd.concat(
+        [
+            pd.DataFrame({"timestamp": stamps, "neighbourhood_id": nid, "demand_kwh": level})
+            for nid, level in LEVELS.items()
+        ],
+        ignore_index=True,
+    )
+
+
+def _forecast(nid: str, horizon: str, first_day: int, error) -> pd.DataFrame:
+    """Forecasts from ``first_day`` to the end, each off by ``error(slot, day)``."""
+    stamps = pd.date_range(
+        START + pd.Timedelta(days=first_day), periods=(DAYS - first_day) * 48, freq="30min"
+    )
+    slot = (stamps.hour * 2 + stamps.minute // 30).to_numpy()
+    day = ((stamps - START).days).to_numpy()
+    return pd.DataFrame(
+        {
+            "timestamp": stamps,
+            "neighbourhood_id": nid,
+            "horizon": horizon,
+            "forecast_kwh": LEVELS[nid] + error(slot, day),
+        }
+    )
+
+
+def _forecasts(early_day_error: float = 1.0) -> pd.DataFrame:
+    """N01: day-ahead is 1 kWh out; week-ahead is 1 kWh out except 5 kWh out from 17:00 to 20:30.
+
+    N02 is 0.5 kWh out at both horizons. Day-ahead forecasts start on day 1 and week-ahead on day 7;
+    ``early_day_error`` is the day-ahead error on the days before week-ahead forecasts exist.
+    """
+
+    def day_n01(slot, day):
+        return np.where(day < 7, early_day_error, 1.0)
+
+    def week_n01(slot, day):
+        return np.where((slot >= 34) & (slot <= 41), 5.0, 1.0)
+
+    def half(slot, day):
+        return np.full(len(slot), 0.5)
+
+    return pd.concat(
+        [
+            _forecast("N01", "day_ahead", 1, day_n01),
+            _forecast("N01", "week_ahead", 7, week_n01),
+            _forecast("N02", "day_ahead", 1, half),
+            _forecast("N02", "week_ahead", 7, half),
+        ],
+        ignore_index=True,
+    )
+
+
+def test_each_forecast_is_paired_with_its_actual_demand():
+    paired = align_forecasts(_actual(), _forecasts())
+    assert len(paired) == 2 * (13 * 48 + 7 * 48)
+    row = paired[
+        (paired["neighbourhood_id"] == "N01") & (paired["horizon"] == "week_ahead") & (paired["slot"] == 36)
+    ]
+    assert (row["error_kwh"] == 5.0).all()
+    assert (row["abs_error_kwh"] == 5.0).all()
+    assert set(paired.columns) >= {"demand_kwh", "forecast_kwh", "error_kwh", "slot", "horizon"}
+
+
+def test_an_over_forecast_is_positive_and_an_under_forecast_negative():
+    forecasts = _forecasts()
+    low = forecasts["neighbourhood_id"] == "N02"
+    forecasts.loc[low, "forecast_kwh"] = forecasts.loc[low, "forecast_kwh"] - 1.0
+    paired = align_forecasts(_actual(), forecasts)
+    assert (paired.loc[paired["neighbourhood_id"] == "N02", "error_kwh"] == -0.5).all()
+
+
+def test_a_forecast_with_no_actual_is_left_out_and_nothing_matching_is_an_error():
+    actual = _actual()
+    short = actual[actual["timestamp"] < START + pd.Timedelta(days=10)]
+    paired = align_forecasts(short, _forecasts())
+    assert paired["timestamp"].max() < START + pd.Timedelta(days=10)
+    elsewhere = actual.assign(timestamp=actual["timestamp"] + pd.Timedelta(days=400))
+    with pytest.raises(ValueError, match="no forecast matches"):
+        align_forecasts(elsewhere, _forecasts())
+
+
+def test_missing_columns_and_unknown_horizons_are_rejected():
+    with pytest.raises(ValueError, match="forecast table is missing"):
+        align_forecasts(_actual(), _forecasts().drop(columns="horizon"))
+    with pytest.raises(ValueError, match="actual demand table is missing"):
+        align_forecasts(_actual().drop(columns="demand_kwh"), _forecasts())
+    odd = _forecasts().assign(horizon="month_ahead")
+    with pytest.raises(ValueError, match="unknown horizon"):
+        align_forecasts(_actual(), odd)
