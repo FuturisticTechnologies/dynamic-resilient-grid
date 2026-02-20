@@ -129,3 +129,27 @@ def growth_by_half_hour(by_half_hour: pd.DataFrame) -> pd.DataFrame:
     table = wide.rename(columns={h: f"mae_{h}" for h in HORIZONS}).reset_index()
     table["mae_growth"] = table["mae_week_ahead"] - table["mae_day_ahead"]
     return table
+
+
+def _rank(table: pd.DataFrame, keys: list[str], limit: float, top: int) -> pd.DataFrame:
+    """The week-ahead rows with the highest weighted error, worst first, with ``above_limit``."""
+    week = table[table["horizon"] == "week_ahead"]
+    order = ["wape", *keys]
+    ranked = week.sort_values(order, ascending=[False] + [True] * len(keys), kind="stable").head(top)
+    ranked = ranked.assign(rank=range(1, len(ranked) + 1), limit=limit)
+    ranked["above_limit"] = ranked["wape"] > limit
+    return ranked.reset_index(drop=True)
+
+
+def least_reliable_neighbourhoods(
+    by_horizon: pd.DataFrame, limit: float = AGREED_WAPE, top: int = 5
+) -> pd.DataFrame:
+    """The neighbourhoods whose week-ahead forecast has the highest weighted error."""
+    return _rank(by_horizon, ["neighbourhood_id"], limit, top)
+
+
+def least_reliable_half_hours(
+    by_half_hour: pd.DataFrame, limit: float = AGREED_WAPE, top: int = 10
+) -> pd.DataFrame:
+    """The neighbourhood and half-hour pairs whose week-ahead forecast has the highest weighted error."""
+    return _rank(by_half_hour, ["neighbourhood_id", "slot"], limit, top)
