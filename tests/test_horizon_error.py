@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -16,6 +18,7 @@ from drg.analysis.horizon_error import (
     least_reliable_half_hours,
     least_reliable_neighbourhoods,
     seasonal_naive_forecasts,
+    write_horizon_report,
 )
 
 START = pd.Timestamp("2013-03-04")
@@ -238,3 +241,34 @@ def test_the_naive_forecasts_can_be_scored():
     assert by_horizon.loc["day_ahead", "mae"] == pytest.approx(100.0)
     assert by_horizon.loc["week_ahead", "mae"] == pytest.approx(700.0)
     assert by_horizon.loc["day_ahead", "bias"] == pytest.approx(-100.0)
+
+
+def test_report_writes_the_tables_and_the_run_report_section(tmp_path):
+    result = write_horizon_report(_actual(), _forecasts(), tmp_path)
+    for name in (
+        "horizon_error_by_neighbourhood",
+        "horizon_error_growth",
+        "horizon_error_by_half_hour",
+        "horizon_error_growth_by_half_hour",
+        "horizon_least_reliable_neighbourhoods",
+        "horizon_least_reliable_half_hours",
+    ):
+        assert (tmp_path / f"{name}.csv").exists()
+    section = json.loads((tmp_path / "run_report.json").read_text())["horizon_error"]
+    assert section["data_period"] == {"start": "2013-03-05", "end": "2013-03-17"}
+    assert section["agreed_wape"] == 0.15
+    assert section["wape_day_ahead"] == {"N01": 0.1, "N02": 0.1}
+    assert section["wape_week_ahead"] == {"N01": 0.1667, "N02": 0.1}
+    assert section["mae_growth_ratio"] == {"N01": 1.667, "N02": 1.0}
+    assert section["least_reliable_neighbourhoods"] == ["N01"]
+    assert section["least_reliable_half_hours"][0] == "N01 17:00"
+    # eight half-hours are over the limit; the ranked table also shows the next two for context
+    assert len(section["least_reliable_half_hours"]) == 8
+    assert len(result["least_reliable_half_hours"]) == 10
+
+
+def test_report_with_a_wider_limit_names_nothing(tmp_path):
+    write_horizon_report(_actual(), _forecasts(), tmp_path, limit=0.6)
+    section = json.loads((tmp_path / "run_report.json").read_text())["horizon_error"]
+    assert section["least_reliable_neighbourhoods"] == []
+    assert section["least_reliable_half_hours"] == []
