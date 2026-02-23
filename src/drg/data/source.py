@@ -40,3 +40,14 @@ def provenance(source: DataSource) -> dict[str, str]:
     if source.licensed_path:
         record["licensed_path_sha256"] = hashlib.sha256(source.licensed_path.encode("utf-8")).hexdigest()
     return record
+
+
+# columns that identify a household and must never reach an output
+RAW_IDENTIFIERS = frozenset({"householdid", "lclid", "household_id"})
+
+
+def assert_aggregate_only(columns) -> None:
+    """Refuse to write an output that still carries household identifiers."""
+    leaked = sorted(str(c) for c in columns if str(c).lower() in RAW_IDENTIFIERS)
+    if leaked:
+        raise ValueError(f"output carries household identifiers: {leaked}")
