@@ -30,3 +30,13 @@ def resolve_source(data_cfg: Mapping, env: Mapping[str, str]) -> DataSource:
     if not path:
         raise ValueError("licensed data selected but DRG_LICENSED_PATH is not set")
     return DataSource("licensed", str(path))
+
+
+def provenance(source: DataSource) -> dict[str, str]:
+    """Record which source produced the run. The path itself is hashed, not stored."""
+    import hashlib
+
+    record = {"source": source.name}
+    if source.licensed_path:
+        record["licensed_path_sha256"] = hashlib.sha256(source.licensed_path.encode("utf-8")).hexdigest()
+    return record
