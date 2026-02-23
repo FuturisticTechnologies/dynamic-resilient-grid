@@ -28,6 +28,15 @@ data:
     tariff: stdorToU
     timestamp: DateTime
     energy_kwh: "KWH/hh (per half hour) "
+  # Data source (DRG-178). "synthetic" is the default and the only option in CI.
+  # "licensed" reads the LCL extract in place through the managed identity.
+  source: synthetic
+  licensed:
+    path: ""                 # set with DRG_LICENSED_PATH, never committed
+    chunk_size: 500000       # rows per read, so peak memory stays under 8 GB
+    memory_limit_gb: 8
+    write_aggregates_only: true
+
   # Neighbourhood construction: households are grouped into synthetic
   # low-voltage feeder groups of this size.
   households_per_neighbourhood: 120
