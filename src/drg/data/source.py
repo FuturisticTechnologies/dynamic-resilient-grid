@@ -1,0 +1,32 @@
+"""Choosing the data source: synthetic by default, licensed only when configured (DRG-178).
+
+The licensed extract is read in place through the managed identity, in chunks, and only
+neighbourhood aggregates are written out. Switching sources is configuration, not code.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Mapping
+
+SOURCES = ("synthetic", "licensed")
+
+
+@dataclass(frozen=True)
+class DataSource:
+    name: str
+    licensed_path: str | None = None
+
+
+def resolve_source(data_cfg: Mapping, env: Mapping[str, str]) -> DataSource:
+    """Pick the data source from the config, then require the licensed path if needed."""
+    name = str(data_cfg.get("source") or "synthetic").strip().lower()
+    if name not in SOURCES:
+        raise ValueError(f"unknown data source {name!r}; expected one of {SOURCES}")
+    if name == "synthetic":
+        return DataSource("synthetic")
+
+    path = env.get("DRG_LICENSED_PATH") or (data_cfg.get("licensed") or {}).get("path")
+    if not path:
+        raise ValueError("licensed data selected but DRG_LICENSED_PATH is not set")
+    return DataSource("licensed", str(path))
