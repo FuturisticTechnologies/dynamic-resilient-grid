@@ -20,7 +20,7 @@ class DataSource:
 
 def resolve_source(data_cfg: Mapping, env: Mapping[str, str]) -> DataSource:
     """Pick the data source from the config, then require the licensed path if needed."""
-    name = str(data_cfg.get("source") or "synthetic").strip().lower()
+    name = str(env.get("DRG_DATA_SOURCE") or data_cfg.get("source") or "synthetic").strip().lower()
     if name not in SOURCES:
         raise ValueError(f"unknown data source {name!r}; expected one of {SOURCES}")
     if name == "synthetic":
