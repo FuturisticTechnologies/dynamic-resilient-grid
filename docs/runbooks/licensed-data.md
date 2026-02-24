@@ -15,7 +15,7 @@ python -m drg.cli run-all
 ```
 
 Without `DRG_LICENSED_PATH` the run stops with an error. It never falls back to
-synthetic data silently. The run report records the source and a hash of the path
+synthetic data silently. To go back to synthetic data, set `DRG_DATA_SOURCE=synthetic`. The run report records the source and a hash of the path
 (`licensed_path_sha256`), never the path itself.
 
 ## Guards in the code
