@@ -60,6 +60,13 @@ def _session(cache_path: Path | None = None, cache_hours: int = 6) -> requests.S
     return sess
 
 
+def _live_session() -> requests.Session:
+    """A session that never reads the disk cache, for values that must be current."""
+    sess = requests.Session()
+    sess.headers.update({"User-Agent": _USER_AGENT, "Accept": "application/json"})
+    return sess
+
+
 @retry(
     reraise=True,
     stop=stop_after_attempt(4),
@@ -102,7 +109,7 @@ class CarbonIntensityClient:
             "source": "carbon-intensity-api",
         }
         try:
-            national = _get_json(self.session, f"{self.base_url}/intensity")
+            national = _get_json(_live_session(), f"{self.base_url}/intensity")
             entry = national["data"][0]
             out["national_forecast_gco2_kwh"] = entry["intensity"].get("forecast")
             out["national_actual_gco2_kwh"] = entry["intensity"].get("actual")
@@ -115,7 +122,7 @@ class CarbonIntensityClient:
             out["error"] = str(exc)
 
         try:
-            regional = _get_json(self.session, f"{self.base_url}/regional/regionid/{self.region_id}")
+            regional = _get_json(_live_session(), f"{self.base_url}/regional/regionid/{self.region_id}")
             rdata = regional["data"][0]
             period = rdata["data"][0]
             out["region"] = rdata.get("shortname")
