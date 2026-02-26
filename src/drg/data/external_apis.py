@@ -283,7 +283,7 @@ class WeatherClient:
         if self.api_key:
             try:
                 payload = _get_json(
-                    self.session,
+                    _live_session(),
                     self.OWM_CURRENT,
                     {
                         "lat": self.latitude,
@@ -307,7 +307,7 @@ class WeatherClient:
 
         try:
             payload = _get_json(
-                self.session,
+                _live_session(),
                 self.OM_FORECAST,
                 {
                     "latitude": self.latitude,
