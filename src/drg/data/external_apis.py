@@ -131,6 +131,7 @@ class CarbonIntensityClient:
             out["generation_mix"] = {g["fuel"]: g["perc"] for g in period.get("generationmix", [])}
         except Exception as exc:
             log.warning("carbon intensity (regional) unavailable: %s", exc)
+            out["regional_source"] = "unavailable"
         return out
 
     # ------------------------------------------------------------ historical
