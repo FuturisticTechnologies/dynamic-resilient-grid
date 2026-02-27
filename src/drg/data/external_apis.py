@@ -418,10 +418,12 @@ def build_temperature_series(
     resampled = hourly.reindex(hourly.index.union(index)).interpolate("time").reindex(index)
     frame["temperature_c"] = resampled.to_numpy().round(2)
     frame["source"] = "open-meteo-era5"
-    if frame["temperature_c"].isna().any():
-        fill = synthetic_temperature(index, seed=seed)
-        frame["temperature_c"] = frame["temperature_c"].fillna(pd.Series(fill.to_numpy()))
-        frame.loc[frame["temperature_c"].isna(), "source"] = "synthetic"
+    gaps = frame["temperature_c"].isna()
+    if gaps.any():
+        # tag the filled rows before filling, or they keep the ERA5 label
+        fill = synthetic_temperature(index, seed=seed).to_numpy()
+        frame.loc[gaps, "temperature_c"] = fill[gaps.to_numpy()]
+        frame.loc[gaps, "source"] = "synthetic"
     return frame
 
 
