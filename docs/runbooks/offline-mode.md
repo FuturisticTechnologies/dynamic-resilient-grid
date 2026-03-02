@@ -9,7 +9,7 @@ is down, and it must never show an old value as current (NFR-06, FR-05).
 | Feed | Retry | Result label |
 |---|---|---|
 | Any API call | up to 4 attempts with exponential backoff (1 to 12 s) | error after 4 attempts |
-| Carbon intensity, live | none from the cache, always a fresh request | `source: unavailable` |
+| Carbon intensity, live | none from the cache, always a fresh request | `source: unavailable` (regional part also sets `regional_source`) |
 | Weather, live | falls back from OpenWeatherMap to Open-Meteo, then `unavailable` | `source: unavailable` |
 | Weather, history | gaps filled from the synthetic generator | `source: synthetic` |
 | Carbon, history | climatology proxy or synthetic | `climatology-proxy` or `synthetic` |
