@@ -1,0 +1,35 @@
+name: Promote a release to the next environment
+
+# DRG-180: promotes the exact image digest that ran in the source environment. Nothing is
+# rebuilt. The model version is recorded alongside it. Model promotion itself stays in
+# model-deploy.yml, which is gated.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sourceEnvironment:
+        description: Environment the digest was verified in
+        type: choice
+        options: [dev, test]
+        default: test
+      targetEnvironment:
+        description: Environment to promote into
+        type: choice
+        options: [test, prod]
+        default: test
+      imageDigest:
+        description: Digest of the API and dashboard images, for example sha256:abc...
+        type: string
+        required: true
+      modelVersion:
+        description: Champion model version already verified in the source environment (recorded only)
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: promote-${{ inputs.targetEnvironment }}
+  cancel-in-progress: false
