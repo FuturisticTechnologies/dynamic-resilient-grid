@@ -54,3 +54,13 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Find the source and target registries
+        id: acr
+        run: |
+          set -euo pipefail
+          SRC=$(az acr list -g "$SRC_RG" --query "[?starts_with(name, 'cr${NAME_PREFIX}')].name | [0]" -o tsv)
+          TGT=$(az acr list -g "$RG" --query "[?starts_with(name, 'cr${NAME_PREFIX}')].name | [0]" -o tsv)
+          [[ -n "$SRC" && -n "$TGT" ]] || { echo "::error::registry not found"; exit 1; }
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+          echo "tgt=$TGT" >> "$GITHUB_OUTPUT"
