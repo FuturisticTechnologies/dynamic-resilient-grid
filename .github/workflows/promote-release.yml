@@ -33,3 +33,24 @@ permissions:
 concurrency:
   group: promote-${{ inputs.targetEnvironment }}
   cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote ${{ inputs.imageDigest }} to ${{ inputs.targetEnvironment }}
+    runs-on: ubuntu-latest
+    # the target environment's protection rules apply: prod needs the DevOps lead's approval
+    environment: ${{ inputs.targetEnvironment }}
+    env:
+      NAME_PREFIX: drg
+      RG: rg-drg-${{ inputs.targetEnvironment }}
+      SRC_RG: rg-drg-${{ inputs.sourceEnvironment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC, environment variables)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
