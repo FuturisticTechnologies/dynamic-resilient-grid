@@ -64,3 +64,12 @@ jobs:
           [[ -n "$SRC" && -n "$TGT" ]] || { echo "::error::registry not found"; exit 1; }
           echo "src=$SRC" >> "$GITHUB_OUTPUT"
           echo "tgt=$TGT" >> "$GITHUB_OUTPUT"
+
+      - name: Copy the verified digest into the target registry (no rebuild)
+        run: |
+          set -euo pipefail
+          for image in drg-api drg-dashboard drg-pipeline; do
+            az acr import --name "${{ steps.acr.outputs.tgt }}" \
+              --source "${{ steps.acr.outputs.src }}.azurecr.io/$image@${{ inputs.imageDigest }}" \
+              --image "$image@${{ inputs.imageDigest }}" --force --only-show-errors
+          done
