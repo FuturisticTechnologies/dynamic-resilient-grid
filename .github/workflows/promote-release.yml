@@ -85,3 +85,37 @@ jobs:
             --image "$IMG/drg-dashboard@$D" --only-show-errors
           az containerapp job update -n "cj-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-pipeline" -g "$RG" \
             --image "$IMG/drg-pipeline@$D" --only-show-errors
+
+      - name: Smoke-test the promoted apps
+        id: smoke
+        run: |
+          set -euo pipefail
+          API=$(az containerapp show -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          DASH=$(az containerapp show -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          bash scripts/smoke_apps.sh "https://$API/health" "https://$DASH/_stcore/health"
+
+      - name: Reactivate the previous revisions if the smoke test fails
+        if: ${{ failure() && steps.smoke.outcome == 'failure' }}
+        run: |
+          for app in "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash"; do
+            PREV=$(az containerapp revision list -n "$app" -g "$RG" \
+              --query "sort_by([],&properties.createdTime)[-2].name" -o tsv 2>/dev/null || true)
+            [[ -n "$PREV" && "$PREV" != "None" ]] && az containerapp revision activate -n "$app" -g "$RG" --revision "$PREV" --only-show-errors
+          done
+          exit 1
+
+      - name: Record what was promoted
+        if: always()
+        run: |
+          {
+            echo "### Promotion to ${{ inputs.targetEnvironment }}"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Image digest | \`${{ inputs.imageDigest }}\` (not rebuilt) |"
+            echo "| Verified in | ${{ inputs.sourceEnvironment }} |"
+            echo "| Champion model | ${{ inputs.modelVersion }} |"
+            echo "| Result | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
