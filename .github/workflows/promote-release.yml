@@ -73,3 +73,15 @@ jobs:
               --source "${{ steps.acr.outputs.src }}.azurecr.io/$image@${{ inputs.imageDigest }}" \
               --image "$image@${{ inputs.imageDigest }}" --force --only-show-errors
           done
+
+      - name: Point the target apps at the promoted digest
+        run: |
+          set -euo pipefail
+          IMG="${{ steps.acr.outputs.tgt }}.azurecr.io"
+          D="${{ inputs.imageDigest }}"
+          az containerapp update -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" -g "$RG" \
+            --image "$IMG/drg-api@$D" --only-show-errors
+          az containerapp update -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash" -g "$RG" \
+            --image "$IMG/drg-dashboard@$D" --only-show-errors
+          az containerapp job update -n "cj-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-pipeline" -g "$RG" \
+            --image "$IMG/drg-pipeline@$D" --only-show-errors
