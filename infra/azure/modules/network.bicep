@@ -21,3 +21,20 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
     }
   }
 }
+
+// Container Apps environment subnet: /23 minimum, delegated to the Container Apps service.
+resource acaSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
+  parent: vnet
+  name: 'snet-aca'
+  properties: {
+    addressPrefix: '10.40.0.0/23'
+    delegations: [
+      {
+        name: 'aca-delegation'
+        properties: {
+          serviceName: 'Microsoft.App/environments'
+        }
+      }
+    ]
+  }
+}
