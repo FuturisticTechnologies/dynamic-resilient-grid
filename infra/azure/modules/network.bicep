@@ -1,2 +1,23 @@
 // Virtual network for the DRG workload (DRG-193).
 // Container Apps run in the delegated subnet; private endpoints sit in their own subnet.
+
+@description('Azure region for the network.')
+param location string
+param tags object
+@description('Short base name used for the network resources.')
+param baseName string
+@description('Address space of the workload virtual network.')
+param addressPrefix string = '10.40.0.0/16'
+
+resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
+  name: 'vnet-${baseName}'
+  location: location
+  tags: tags
+  properties: {
+    addressSpace: {
+      addressPrefixes: [
+        addressPrefix
+      ]
+    }
+  }
+}
