@@ -64,3 +64,15 @@ resource privateZones 'Microsoft.Network/privateDnsZones@2020-06-01' = [for zone
   location: 'global'
   tags: tags
 }]
+
+resource zoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = [for (zone, i) in dnsZones: {
+  parent: privateZones[i]
+  name: 'link-${baseName}'
+  location: 'global'
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: {
+      id: vnet.id
+    }
+  }
+}]
