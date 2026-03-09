@@ -51,3 +51,16 @@ resource peSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
     acaSubnet
   ]
 }
+
+// Private DNS zones so that the public service names resolve to the private endpoints.
+var dnsZones = [
+  'privatelink.blob.core.windows.net'
+  'privatelink.vaultcore.azure.net'
+  'privatelink.azurecr.io'
+]
+
+resource privateZones 'Microsoft.Network/privateDnsZones@2020-06-01' = [for zone in dnsZones: {
+  name: zone
+  location: 'global'
+  tags: tags
+}]
