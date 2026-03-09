@@ -60,3 +60,21 @@ resource storageSkuAssignment 'Microsoft.Authorization/policyAssignments@2022-06
     }
   }
 }
+
+// Insecure storage (built-in "Secure transfer to storage accounts should be
+// enabled"). Denied once enforce is true; audited until then.
+var secureTransferDefinitionId = '/providers/Microsoft.Authorization/policyDefinitions/404c3081-a854-4457-ae30-26a93ef643f9'
+
+resource secureTransferAssignment 'Microsoft.Authorization/policyAssignments@2022-06-01' = {
+  name: 'drg-${environmentName}-secure-transfer'
+  properties: {
+    displayName: 'DRG storage accounts must require secure transfer'
+    policyDefinitionId: secureTransferDefinitionId
+    enforcementMode: enforcementMode
+    parameters: {
+      effect: {
+        value: effect
+      }
+    }
+  }
+}
