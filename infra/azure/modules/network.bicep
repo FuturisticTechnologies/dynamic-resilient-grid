@@ -38,3 +38,16 @@ resource acaSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
     ]
   }
 }
+
+// Private endpoint subnet: network policies must be off for private endpoints.
+resource peSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
+  parent: vnet
+  name: 'snet-pe'
+  properties: {
+    addressPrefix: '10.40.2.0/27'
+    privateEndpointNetworkPolicies: 'Disabled'
+  }
+  dependsOn: [
+    acaSubnet
+  ]
+}
