@@ -59,6 +59,8 @@ param alertEmail string = ''
 
 @description('Run inside a private network: VNet-integrated apps and private endpoints (DRG-193).')
 param networkIsolation bool = false
+@description('Governance policies: false = audit only, true = deny non-compliant resources (DRG-194).')
+param policyEnforce bool = false
 
 @description('Monthly cost budget for the resource group, in the billing currency.')
 param monthlyBudget int = 150
@@ -263,6 +265,17 @@ module regionPolicy 'modules/policy.bicep' = {
     allowedLocations: [
       'uksouth'
     ]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// governance: required tags, SKU limits, secure storage (DRG-194)
+// ---------------------------------------------------------------------------
+module governance 'modules/governance-policy.bicep' = {
+  name: 'governance-policy'
+  params: {
+    environmentName: environmentName
+    enforce: policyEnforce
   }
 }
 
