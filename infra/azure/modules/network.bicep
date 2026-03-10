@@ -76,3 +76,10 @@ resource zoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-0
     }
   }
 }]
+
+output vnetId string = vnet.id
+output acaSubnetId string = acaSubnet.id
+output peSubnetId string = peSubnet.id
+output blobZoneId string = privateZones[0].id
+output vaultZoneId string = privateZones[1].id
+output acrZoneId string = privateZones[2].id
