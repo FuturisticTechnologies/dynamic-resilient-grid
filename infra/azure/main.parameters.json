@@ -12,6 +12,7 @@
     "latitude": { "value": "51.5072" },
     "longitude": { "value": "-0.1276" },
     "carbonRegionId": { "value": "13" },
-    "openWeatherApiKey": { "value": "" }
+    "openWeatherApiKey": { "value": "" },
+    "policyEnforce": { "value": false }
   }
 }
