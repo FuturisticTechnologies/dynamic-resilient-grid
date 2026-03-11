@@ -236,6 +236,7 @@ module apps 'modules/containerapps.bicep' = {
     carbonRegionId: carbonRegionId
     keyVaultName: keyvault.outputs.keyVaultName
     hasOpenWeatherKey: !empty(openWeatherApiKey)
+    infrastructureSubnetId: networkIsolation ? network!.outputs.acaSubnetId : ''
   }
 }
 
