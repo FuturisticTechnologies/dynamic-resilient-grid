@@ -1,4 +1,5 @@
-// Governance guardrails for rg-drg-<env> (DRG-194).
+// Governance guardrails for rg-drg-<env> (DRG-194): required tags, storage
+// SKU limits and secure transfer.
 //
 // Every policy is assigned in audit mode first (DoNotEnforce): non-compliant
 // resources are reported in Azure Policy and nothing is blocked. Set
