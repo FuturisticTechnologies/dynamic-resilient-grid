@@ -4,30 +4,17 @@
 // into the resource group that main.bicep targets.
 targetScope = 'subscription'
 
-resource containersPlan 'Microsoft.Security/pricings@2024-01-01' = {
-  name: 'Containers'
-  properties: {
-    pricingTier: 'Standard'
-  }
-}
+@description('Defender plans to enable at Standard tier. Trim this list to stay inside the cost ceiling.')
+param plans array = [
+  'Containers'
+  'StorageAccounts'
+  'KeyVaults'
+  'Arm'
+]
 
-resource storagePlan 'Microsoft.Security/pricings@2024-01-01' = {
-  name: 'StorageAccounts'
+resource defenderPlans 'Microsoft.Security/pricings@2024-01-01' = [for plan in plans: {
+  name: plan
   properties: {
     pricingTier: 'Standard'
   }
-}
-
-resource keyVaultPlan 'Microsoft.Security/pricings@2024-01-01' = {
-  name: 'KeyVaults'
-  properties: {
-    pricingTier: 'Standard'
-  }
-}
-
-resource armPlan 'Microsoft.Security/pricings@2024-01-01' = {
-  name: 'Arm'
-  properties: {
-    pricingTier: 'Standard'
-  }
-}
+}]
