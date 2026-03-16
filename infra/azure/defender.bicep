@@ -18,3 +18,15 @@ resource defenderPlans 'Microsoft.Security/pricings@2024-01-01' = [for plan in p
     pricingTier: 'Standard'
   }
 }]
+
+@description('Email address that receives Defender alerts. Empty skips the security contact.')
+param alertEmail string = ''
+
+resource securityContact 'Microsoft.Security/securityContacts@2020-01-01-preview' = if (!empty(alertEmail)) {
+  name: 'default'
+  properties: {
+    emails: alertEmail
+    alertNotifications: 'On'
+    alertsToAdmins: 'On'
+  }
+}
