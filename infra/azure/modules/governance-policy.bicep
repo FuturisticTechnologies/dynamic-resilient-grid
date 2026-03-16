@@ -34,3 +34,29 @@ resource requiredTagAssignments 'Microsoft.Authorization/policyAssignments@2022-
     }
   }
 }]
+
+// SKU limit (built-in "Allowed storage account SKUs"): redundant or locally
+// redundant general-purpose SKUs only, no premium or legacy tiers.
+@description('Storage account SKUs that DRG may use.')
+param allowedStorageSkus array = [
+  'Standard_LRS'
+  'Standard_ZRS'
+  'Standard_GRS'
+  'Standard_RAGRS'
+]
+
+var allowedStorageSkuDefinitionId = '/providers/Microsoft.Authorization/policyDefinitions/7433c107-6db4-4ad1-b57a-a76dce0154a1'
+
+resource storageSkuAssignment 'Microsoft.Authorization/policyAssignments@2022-06-01' = {
+  name: 'drg-${environmentName}-storage-sku'
+  properties: {
+    displayName: 'DRG storage accounts use approved SKUs only'
+    policyDefinitionId: allowedStorageSkuDefinitionId
+    enforcementMode: enforcementMode
+    parameters: {
+      listOfAllowedSKUs: {
+        value: allowedStorageSkus
+      }
+    }
+  }
+}
