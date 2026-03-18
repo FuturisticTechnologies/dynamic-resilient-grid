@@ -63,3 +63,17 @@ def monthly_comparison(
     out["abs_difference"] = out["difference"].abs()
     out["pct_difference"] = 100.0 * out["difference"] / out["measured"]
     return out
+
+
+def difference_summary(comparison: pd.DataFrame) -> dict[str, Any]:
+    """Average, mean absolute and largest difference over the overlap months."""
+    largest = comparison.loc[comparison["abs_difference"].idxmax()]
+    return {
+        "overlap_years": sorted(int(y) for y in comparison["year"].unique()),
+        "n_months": int(len(comparison)),
+        "mean_difference": float(comparison["difference"].mean()),
+        "mean_abs_difference": float(comparison["abs_difference"].mean()),
+        "mape": float(comparison["pct_difference"].abs().mean()),
+        "largest_difference": float(largest["difference"]),
+        "largest_difference_month": str(largest["month"]),
+    }
