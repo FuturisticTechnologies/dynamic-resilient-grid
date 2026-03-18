@@ -37,3 +37,29 @@ def monthly_means(
     table = frame[value_col].groupby(month).agg(mean="mean", n="count")
     table["coverage"] = table["n"] / (table.index.days_in_month * periods_per_day)
     return table
+
+
+def monthly_comparison(
+    measured: pd.DataFrame,
+    projection: pd.DataFrame,
+    periods_per_day: int = PERIODS_PER_DAY,
+    min_coverage: float = MIN_COVERAGE,
+) -> pd.DataFrame:
+    """Projection minus measurement for every month both series cover well enough."""
+    both = monthly_means(measured, periods_per_day).join(
+        monthly_means(projection, periods_per_day), how="inner", lsuffix="_measured", rsuffix="_projection"
+    )
+    both = both[(both["coverage_measured"] >= min_coverage) & (both["coverage_projection"] >= min_coverage)]
+    out = pd.DataFrame(
+        {
+            "month": both.index.astype(str),
+            "year": both.index.year,
+            "calendar_month": both.index.month,
+            "measured": both["mean_measured"].to_numpy(),
+            "projection": both["mean_projection"].to_numpy(),
+        }
+    )
+    out["difference"] = out["projection"] - out["measured"]
+    out["abs_difference"] = out["difference"].abs()
+    out["pct_difference"] = 100.0 * out["difference"] / out["measured"]
+    return out
