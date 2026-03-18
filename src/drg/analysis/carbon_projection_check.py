@@ -150,3 +150,26 @@ def trust_grade(mape: float) -> str:
         if mape <= limit:
             return grade
     return "not reliable"
+
+
+def trust_statement(summary: dict[str, Any], only_years: pd.DataFrame) -> str:
+    """One paragraph for the report on how far the projection can be trusted where it is unchecked."""
+    grade = trust_grade(summary["mape"])
+    years = only_years["year"].tolist()
+    if not years:
+        return "Every year of the projection has a measurement to check it against."
+    advice = {
+        "good": "its level and seasonal shape can be used",
+        "usable with caution": "use it for the level only, with the percentage error shown as a range",
+        "not reliable": "use it as a scenario input only and do not quote it as a measured value",
+    }[grade]
+    first, last = summary["overlap_years"][0], summary["overlap_years"][-1]
+    return (
+        f"Over {summary['n_months']} overlap months ({first}-{last}) the projection differs from the ESO "
+        f"measurement by {summary['mean_abs_difference']:.1f} gCO2/kWh on average ({summary['mape']:.1f}%), "
+        f"with a bias of {summary['mean_difference']:+.1f} and a largest difference of "
+        f"{summary['largest_difference']:+.1f} in {summary['largest_difference_month']}: {grade}. "
+        f"For {min(years)}-{max(years)} only the projection exists and the nearest overlap year is "
+        f"{int(only_years['years_from_overlap'].min())} to {int(only_years['years_from_overlap'].max())} "
+        f"years away, so the accuracy is carried back, not demonstrated: {advice}."
+    )
