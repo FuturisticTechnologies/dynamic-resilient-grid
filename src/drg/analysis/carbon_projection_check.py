@@ -77,3 +77,12 @@ def difference_summary(comparison: pd.DataFrame) -> dict[str, Any]:
         "largest_difference": float(largest["difference"]),
         "largest_difference_month": str(largest["month"]),
     }
+
+
+def seasonal_bias(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Mean difference for each calendar month, to show whether the error follows the seasons."""
+    return (
+        comparison.groupby("calendar_month")["difference"]
+        .agg(mean_difference="mean", months="size")
+        .reset_index()
+    )
