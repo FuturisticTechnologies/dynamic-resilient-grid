@@ -115,3 +115,30 @@ def projection_only_years(
     return pd.DataFrame(
         {"year": only, "years_from_overlap": [min(abs(y - o) for o in overlap) for y in only]}
     )
+
+
+def indicative_values(
+    projection: pd.DataFrame,
+    only_years: pd.DataFrame,
+    bias: pd.DataFrame,
+    half_width: float,
+    periods_per_day: int = PERIODS_PER_DAY,
+) -> pd.DataFrame:
+    """Monthly projection for the unchecked years with the overlap bias removed and an error band.
+
+    The band is the overlap mean absolute difference either side of the corrected value.
+    """
+    monthly = monthly_means(projection, periods_per_day)
+    keep = monthly[monthly.index.year.isin(only_years["year"].tolist())]
+    adjustment = bias.set_index("calendar_month")["mean_difference"]
+    out = pd.DataFrame(
+        {
+            "month": keep.index.astype(str),
+            "calendar_month": keep.index.month,
+            "projection": keep["mean"].to_numpy(),
+        }
+    )
+    out["bias_removed"] = out["projection"] - out["calendar_month"].map(adjustment).fillna(0.0)
+    out["lower"] = out["bias_removed"] - half_width
+    out["upper"] = out["bias_removed"] + half_width
+    return out
