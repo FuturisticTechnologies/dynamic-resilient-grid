@@ -99,3 +99,19 @@ def error_by_year(comparison: pd.DataFrame) -> pd.DataFrame:
         )
         .reset_index()
     )
+
+
+def projection_only_years(
+    projection: pd.DataFrame,
+    comparison: pd.DataFrame,
+    periods_per_day: int = PERIODS_PER_DAY,
+    min_coverage: float = MIN_COVERAGE,
+) -> pd.DataFrame:
+    """Years the projection covers that have no overlap month, and how far each is from one."""
+    monthly = monthly_means(projection, periods_per_day)
+    covered = sorted({int(y) for y in monthly.index.year[monthly["coverage"] >= min_coverage]})
+    overlap = sorted(int(y) for y in comparison["year"].unique())
+    only = [y for y in covered if y not in overlap]
+    return pd.DataFrame(
+        {"year": only, "years_from_overlap": [min(abs(y - o) for o in overlap) for y in only]}
+    )
