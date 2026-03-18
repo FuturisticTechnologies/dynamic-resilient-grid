@@ -142,3 +142,11 @@ def indicative_values(
     out["lower"] = out["bias_removed"] - half_width
     out["upper"] = out["bias_removed"] + half_width
     return out
+
+
+def trust_grade(mape: float) -> str:
+    """``good``, ``usable with caution`` or ``not reliable`` from the mean absolute percentage error."""
+    for limit, grade in TRUST_LIMITS:
+        if mape <= limit:
+            return grade
+    return "not reliable"
