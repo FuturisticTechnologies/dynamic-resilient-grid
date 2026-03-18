@@ -86,3 +86,16 @@ def seasonal_bias(comparison: pd.DataFrame) -> pd.DataFrame:
         .agg(mean_difference="mean", months="size")
         .reset_index()
     )
+
+
+def error_by_year(comparison: pd.DataFrame) -> pd.DataFrame:
+    """Mean and mean absolute difference for each overlap year."""
+    return (
+        comparison.groupby("year")
+        .agg(
+            months=("difference", "size"),
+            mean_difference=("difference", "mean"),
+            mean_abs_difference=("abs_difference", "mean"),
+        )
+        .reset_index()
+    )
