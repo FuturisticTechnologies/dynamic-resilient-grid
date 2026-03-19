@@ -70,7 +70,7 @@ jobs:
             -n "drg-defender-${{ steps.tag.outputs.value }}" \
             -l "$AZURE_LOCATION" \
             -f infra/azure/defender.bicep \
-            -p alertEmail="${{ vars.DRG_ALERT_EMAIL }}" \
+            -p alertEmail='${{ vars.DRG_ALERT_EMAIL }}' \
             --only-show-errors
 
       - name: Deploy infrastructure
