@@ -173,3 +173,32 @@ def trust_statement(summary: dict[str, Any], only_years: pd.DataFrame) -> str:
         f"{int(only_years['years_from_overlap'].min())} to {int(only_years['years_from_overlap'].max())} "
         f"years away, so the accuracy is carried back, not demonstrated: {advice}."
     )
+
+
+def write_carbon_report(
+    measured: pd.DataFrame,
+    projection: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    periods_per_day: int = PERIODS_PER_DAY,
+) -> dict[str, Any]:
+    """Write the comparison tables and add the summary and trust statement to ``run_report.json``."""
+    comparison = monthly_comparison(measured, projection, periods_per_day)
+    summary = difference_summary(comparison)
+    only = projection_only_years(projection, comparison, periods_per_day)
+    statement = trust_statement(summary, only)
+    write_report_table(comparison, report_dir, "carbon_projection_by_month")
+    write_report_table(seasonal_bias(comparison), report_dir, "carbon_projection_seasonal_bias")
+    write_report_table(error_by_year(comparison), report_dir, "carbon_projection_by_year")
+    stamps = pd.concat([pd.to_datetime(measured["timestamp"]), pd.to_datetime(projection["timestamp"])])
+    period = {"start": stamps.min().date().isoformat(), "end": stamps.max().date().isoformat()}
+    payload = {
+        **summary,
+        "trust_grade": trust_grade(summary["mape"]),
+        "projection_only_years": only["year"].tolist(),
+        "trust_statement": statement,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "carbon_projection_check", payload, period)
+    return {"comparison": comparison, "summary": summary, "only_years": only, "statement": statement}
