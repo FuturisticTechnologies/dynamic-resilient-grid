@@ -68,3 +68,15 @@ def test_a_thinly_covered_month_is_left_out():
     comparison = _compare(measured, projection)
     assert len(comparison) == 23
     assert "2015-01" not in comparison["month"].tolist()
+
+
+def test_seasonal_bias_shows_the_march_excess():
+    bias = seasonal_bias(_compare(*_pair())).set_index("calendar_month")
+    assert bias.loc[3, "mean_difference"] == pytest.approx(20.0)
+    assert bias.loc[7, "mean_difference"] == pytest.approx(10.0)
+
+
+def test_error_by_year():
+    by_year = error_by_year(_compare(*_pair())).set_index("year")
+    assert by_year.loc[2015, "mean_abs_difference"] == pytest.approx(10.0)
+    assert by_year.loc[2016, "mean_abs_difference"] == pytest.approx((11 * 10 + 30) / 12)
