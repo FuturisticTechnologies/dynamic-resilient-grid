@@ -80,3 +80,24 @@ def test_error_by_year():
     by_year = error_by_year(_compare(*_pair())).set_index("year")
     assert by_year.loc[2015, "mean_abs_difference"] == pytest.approx(10.0)
     assert by_year.loc[2016, "mean_abs_difference"] == pytest.approx((11 * 10 + 30) / 12)
+
+
+def test_projection_only_years_and_their_distance_from_the_overlap():
+    measured, projection = _pair()
+    only = projection_only_years(projection, _compare(measured, projection), periods_per_day=1)
+    assert only["year"].tolist() == [2011, 2012, 2013, 2014]
+    assert only["years_from_overlap"].tolist() == [4, 3, 2, 1]
+
+
+def test_indicative_values_remove_the_overlap_bias_and_add_a_band():
+    measured, projection = _pair()
+    comparison = _compare(measured, projection)
+    only = projection_only_years(projection, comparison, periods_per_day=1)
+    values = indicative_values(
+        projection, only, seasonal_bias(comparison), half_width=10.0, periods_per_day=1
+    )
+    july = values[values["month"] == "2012-07"].iloc[0]
+    assert len(values) == 48
+    assert july["projection"] == pytest.approx(245.0)
+    assert july["bias_removed"] == pytest.approx(235.0)
+    assert (july["lower"], july["upper"]) == pytest.approx((225.0, 245.0))
