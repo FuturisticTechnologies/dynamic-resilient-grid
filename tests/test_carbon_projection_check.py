@@ -101,3 +101,28 @@ def test_indicative_values_remove_the_overlap_bias_and_add_a_band():
     assert july["projection"] == pytest.approx(245.0)
     assert july["bias_removed"] == pytest.approx(235.0)
     assert (july["lower"], july["upper"]) == pytest.approx((225.0, 245.0))
+
+
+def test_trust_grade_bands():
+    assert trust_grade(4.0) == "good"
+    assert trust_grade(15.0) == "usable with caution"
+    assert trust_grade(35.0) == "not reliable"
+
+
+def test_statement_names_the_years_the_error_and_the_limit_of_the_evidence():
+    measured, projection = _pair()
+    comparison = _compare(measured, projection)
+    only = projection_only_years(projection, comparison, periods_per_day=1)
+    text = trust_statement(difference_summary(comparison), only)
+    assert "2011-2014" in text
+    assert "good" in text
+    assert "+30.0 in 2016-03" in text
+    assert "carried back, not demonstrated" in text
+
+
+def test_statement_when_every_year_is_checked():
+    measured, projection = _pair()
+    projection = projection[projection["timestamp"] >= "2015-01-01"]
+    comparison = _compare(measured, projection)
+    only = projection_only_years(projection, comparison, periods_per_day=1)
+    assert "Every year" in trust_statement(difference_summary(comparison), only)
