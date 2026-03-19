@@ -59,6 +59,8 @@ def monthly_comparison(
             "projection": both["mean_projection"].to_numpy(),
         }
     )
+    if out.empty:
+        raise ValueError("no month has both a projection and a measurement at the required coverage")
     out["difference"] = out["projection"] - out["measured"]
     out["abs_difference"] = out["difference"].abs()
     out["pct_difference"] = 100.0 * out["difference"] / out["measured"].where(out["measured"] > 0)
