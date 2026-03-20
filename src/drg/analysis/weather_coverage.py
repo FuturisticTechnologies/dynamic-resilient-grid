@@ -42,3 +42,11 @@ def hourly_series(weather: pd.DataFrame) -> pd.Series:
     series = pd.Series(weather["temperature_c"].to_numpy(dtype=float), index=stamps).sort_index()
     series = series[~series.index.duplicated()]
     return series.reindex(pd.date_range(series.index.min(), series.index.max(), freq="h"))
+
+
+def implausible_mask(series: pd.Series) -> pd.Series:
+    """Hours outside the plausible range or jumping too far from the previous hour."""
+    low, high = PLAUSIBLE_RANGE_C
+    out_of_range = (series < low) | (series > high)
+    jump = series.diff().abs() > MAX_HOURLY_STEP_C
+    return (out_of_range | jump).fillna(False)
