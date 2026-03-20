@@ -50,3 +50,14 @@ def implausible_mask(series: pd.Series) -> pd.Series:
     out_of_range = (series < low) | (series > high)
     jump = series.diff().abs() > MAX_HOURLY_STEP_C
     return (out_of_range | jump).fillna(False)
+
+
+def gap_runs(mask: pd.Series) -> pd.DataFrame:
+    """Runs of consecutive True hours: first hour, last hour and length."""
+    flagged = mask.astype(bool)
+    group = (flagged != flagged.shift(fill_value=False)).cumsum()
+    rows = [
+        {"start": part.index[0], "end": part.index[-1], "hours": len(part)}
+        for _, part in flagged[flagged].groupby(group[flagged])
+    ]
+    return pd.DataFrame(rows, columns=["start", "end", "hours"])
