@@ -115,3 +115,29 @@ def provenance_counts(filled: pd.DataFrame) -> dict[str, int]:
     """Hours for each provenance label, including labels that were not used."""
     counts = filled["provenance"].value_counts()
     return {label: int(counts.get(label, 0)) for label in PROVENANCE}
+
+
+def gaps_by_month(filled: pd.DataFrame, log: pd.DataFrame) -> pd.DataFrame:
+    """Per month: hours, missing and implausible hours, how they were filled, and the longest gap."""
+    month = filled["timestamp"].dt.to_period("M").astype(str).rename("month")
+    reason = np.where(
+        filled["original"].isna(), "missing", np.where(filled["provenance"] != "observed", "implausible", "")
+    )
+    table = pd.DataFrame(
+        {
+            "hours": filled.groupby(month).size(),
+            "missing": pd.Series(reason == "missing", index=filled.index).groupby(month).sum(),
+            "implausible": pd.Series(reason == "implausible", index=filled.index).groupby(month).sum(),
+        }
+    )
+    for label in ("interpolated", "climatology", "unfilled"):
+        table[label] = (filled["provenance"] == label).groupby(month).sum()
+    if len(log):
+        longest = log.assign(month=log["start"].dt.to_period("M").astype(str)).groupby("month")["hours"].max()
+    else:
+        longest = pd.Series(dtype=float)
+    table["longest_gap_hours"] = longest.reindex(table.index).fillna(0).astype(int)
+    table["share_filled"] = (
+        table["hours"] - table["hours"] + table[["interpolated", "climatology", "unfilled"]].sum(axis=1)
+    ) / table["hours"]
+    return table.reset_index()
