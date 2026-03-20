@@ -61,3 +61,38 @@ def gap_runs(mask: pd.Series) -> pd.DataFrame:
         for _, part in flagged[flagged].groupby(group[flagged])
     ]
     return pd.DataFrame(rows, columns=["start", "end", "hours"])
+
+
+def fill_series(
+    series: pd.Series, max_interpolate_hours: int = MAX_INTERPOLATE_HOURS
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fill missing and implausible hours; returns the labelled series and a log of each gap."""
+    bad = series.isna() | implausible_mask(series)
+    clean = series.mask(bad)
+    climatology = clean.groupby([clean.index.month, clean.index.hour]).transform("mean")
+    bridged = clean.interpolate(method="time", limit_area="inside")
+    filled = clean.copy()
+    provenance = pd.Series("observed", index=series.index)
+    gap_hours = pd.Series(0, index=series.index)
+    log = []
+    for run in gap_runs(bad).itertuples(index=False):
+        span = slice(run.start, run.end)
+        inside = run.start > series.index[0] and run.end < series.index[-1]
+        method = "interpolated" if inside and run.hours <= max_interpolate_hours else "climatology"
+        filled.loc[span] = (bridged if method == "interpolated" else climatology).loc[span]
+        provenance.loc[span] = method
+        gap_hours.loc[span] = run.hours
+        reason = "missing" if series.loc[span].isna().all() else "implausible"
+        log.append(
+            {"start": run.start, "end": run.end, "hours": run.hours, "reason": reason, "filled_by": method}
+        )
+    out = pd.DataFrame(
+        {
+            "timestamp": series.index,
+            "original": series.to_numpy(),
+            "temperature_c": filled.to_numpy(),
+            "provenance": provenance.to_numpy(),
+            "gap_hours": gap_hours.to_numpy(),
+        }
+    )
+    return out, pd.DataFrame(log, columns=["start", "end", "hours", "reason", "filled_by"])
