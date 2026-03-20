@@ -96,3 +96,16 @@ def fill_series(
         }
     )
     return out, pd.DataFrame(log, columns=["start", "end", "hours", "reason", "filled_by"])
+
+
+def unlabelled_fills(filled: pd.DataFrame) -> pd.DataFrame:
+    """Rows whose value differs from the original reading but are still labelled ``observed``."""
+    changed = filled["original"].isna() | (filled["original"] != filled["temperature_c"])
+    return filled[changed & (filled["provenance"] == "observed")]
+
+
+def check_labels(filled: pd.DataFrame) -> None:
+    """Raise when a filled value carries no provenance label."""
+    bad = unlabelled_fills(filled)
+    if not bad.empty:
+        raise ValueError(f"{len(bad)} filled value(s) have no provenance label")
