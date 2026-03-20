@@ -105,6 +105,9 @@ jobs:
               --file "$file" . --only-show-errors
           done
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
       - name: Scan drg-api for Critical and High vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
