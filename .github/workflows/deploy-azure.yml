@@ -108,6 +108,16 @@ jobs:
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
 
+      - name: Resolve the image digests
+        run: |
+          az acr login --name "${{ steps.infra.outputs.registryName }}"
+          : > "$RUNNER_TEMP/digests.txt"
+          for image in drg-api drg-dashboard drg-pipeline; do
+            digest=$(az acr repository show --name "${{ steps.infra.outputs.registryName }}" \
+              --image "$image:${{ steps.tag.outputs.value }}" --query digest -o tsv)
+            echo "$image $digest" >> "$RUNNER_TEMP/digests.txt"
+          done
+
       - name: Scan drg-api for Critical and High vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
