@@ -1,0 +1,44 @@
+"""Weather series gap and coverage analysis (DRG-222).
+
+The Open-Meteo temperature series is hourly. This module checks it for missing
+hours and implausible values, groups them into gaps, reports the gaps by month and
+fills them. Every value that is not an original reading is labelled with where it
+came from:
+
+* ``observed``      -- the reading as supplied;
+* ``interpolated``  -- a short gap bridged in a straight line between its neighbours;
+* ``climatology``   -- a long gap (or one at the end of the series) filled with the mean of
+  the same hour of day in the same calendar month;
+* ``unfilled``      -- no value could be supplied.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+from drg.data.validation import TEMPERATURE_RANGE_C
+
+PLAUSIBLE_RANGE_C = TEMPERATURE_RANGE_C
+# a jump of more than this between hours, with the series returning afterwards, is a spike
+MAX_HOURLY_STEP_C = 8.0
+# a gap of up to this many hours is bridged by interpolation; a longer one uses climatology
+MAX_INTERPOLATE_HOURS = 3
+PROVENANCE = ("observed", "interpolated", "climatology", "unfilled")
+
+
+def hourly_series(weather: pd.DataFrame) -> pd.Series:
+    """The temperature on a complete hourly grid, with missing hours as NaN."""
+    missing = [c for c in ("timestamp", "temperature_c") if c not in weather.columns]
+    if missing:
+        raise ValueError(f"weather table is missing {missing}")
+    stamps = pd.DatetimeIndex(pd.to_datetime(weather["timestamp"]))
+    if stamps.tz is not None:
+        stamps = stamps.tz_localize(None)
+    series = pd.Series(weather["temperature_c"].to_numpy(dtype=float), index=stamps).sort_index()
+    series = series[~series.index.duplicated()]
+    return series.reindex(pd.date_range(series.index.min(), series.index.max(), freq="h"))
