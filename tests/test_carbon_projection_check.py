@@ -126,3 +126,15 @@ def test_statement_when_every_year_is_checked():
     comparison = _compare(measured, projection)
     only = projection_only_years(projection, comparison, periods_per_day=1)
     assert "Every year" in trust_statement(difference_summary(comparison), only)
+
+
+def test_no_overlap_is_reported():
+    measured = _daily("2015-01-01", "2015-12-31")
+    projection = _daily("2011-01-01", "2013-12-31")
+    with pytest.raises(ValueError, match="no month"):
+        _compare(measured, projection)
+
+
+def test_series_without_the_carbon_column_is_rejected():
+    with pytest.raises(ValueError, match="needs"):
+        monthly_means(pd.DataFrame({"timestamp": pd.date_range("2015-01-01", periods=3)}))
