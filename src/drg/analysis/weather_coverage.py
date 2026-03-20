@@ -109,3 +109,9 @@ def check_labels(filled: pd.DataFrame) -> None:
     bad = unlabelled_fills(filled)
     if not bad.empty:
         raise ValueError(f"{len(bad)} filled value(s) have no provenance label")
+
+
+def provenance_counts(filled: pd.DataFrame) -> dict[str, int]:
+    """Hours for each provenance label, including labels that were not used."""
+    counts = filled["provenance"].value_counts()
+    return {label: int(counts.get(label, 0)) for label in PROVENANCE}
