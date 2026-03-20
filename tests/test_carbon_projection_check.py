@@ -11,9 +11,9 @@ from drg.analysis.carbon_projection_check import (
     CARBON,
     difference_summary,
     error_by_year,
+    indicative_values,
     monthly_comparison,
     monthly_means,
-    indicative_values,
     projection_only_years,
     seasonal_bias,
     trust_grade,
@@ -138,3 +138,16 @@ def test_no_overlap_is_reported():
 def test_series_without_the_carbon_column_is_rejected():
     with pytest.raises(ValueError, match="needs"):
         monthly_means(pd.DataFrame({"timestamp": pd.date_range("2015-01-01", periods=3)}))
+
+
+def test_report_writes_tables_and_a_dated_run_report_section(tmp_path):
+    measured, projection = _pair()
+    write_carbon_report(measured, projection, tmp_path, periods_per_day=1)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))[
+        "carbon_projection_check"
+    ]
+    assert section["data_period"] == {"start": "2011-01-01", "end": "2016-12-31"}
+    assert section["trust_grade"] == "good"
+    assert section["projection_only_years"] == [2011, 2012, 2013, 2014]
+    assert "2011-2014" in section["trust_statement"]
+    assert (tmp_path / "carbon_projection_by_month.csv").exists()
