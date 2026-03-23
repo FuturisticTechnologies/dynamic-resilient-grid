@@ -141,3 +141,31 @@ def gaps_by_month(filled: pd.DataFrame, log: pd.DataFrame) -> pd.DataFrame:
         table["hours"] - table["hours"] + table[["interpolated", "climatology", "unfilled"]].sum(axis=1)
     ) / table["hours"]
     return table.reset_index()
+
+
+def write_weather_report(
+    weather: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    max_interpolate_hours: int = MAX_INTERPOLATE_HOURS,
+) -> dict[str, Any]:
+    """Write the monthly gap table, the gap log and the labelled filled values; update the run report."""
+    filled, log = fill_series(hourly_series(weather), max_interpolate_hours)
+    check_labels(filled)
+    monthly = gaps_by_month(filled, log)
+    write_report_table(monthly, report_dir, "weather_gaps_by_month")
+    write_report_table(log, report_dir, "weather_gap_log")
+    write_report_table(filled[filled["provenance"] != "observed"], report_dir, "weather_filled_values")
+    counts = provenance_counts(filled)
+    summary = {
+        "hours": int(len(filled)),
+        "provenance_hours": counts,
+        "gaps": int(len(log)),
+        "longest_gap_hours": int(log["hours"].max()) if len(log) else 0,
+        "max_interpolate_hours": max_interpolate_hours,
+        "every_filled_value_labelled": True,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "weather_coverage", summary, data_period(filled))
+    return {"filled": filled, "log": log, "monthly": monthly, "summary": summary}
