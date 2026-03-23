@@ -37,3 +37,14 @@ def _weather() -> pd.DataFrame:
 
 def _filled():
     return fill_series(hourly_series(_weather()))
+
+
+def test_grid_is_complete_and_missing_hours_are_nan():
+    series = hourly_series(_weather())
+    assert len(series) == 14 * 24 - 1  # the series starts at hour 1 because hour 0 is absent
+    assert int(series.isna().sum()) == 12
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="temperature_c"):
+        hourly_series(_weather().drop(columns=["temperature_c"]))
