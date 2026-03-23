@@ -63,3 +63,12 @@ def test_out_of_range_value_and_a_single_spike_are_flagged_but_not_the_hour_afte
 def test_a_level_shift_is_not_a_spike():
     series = pd.Series([5.0, 5.0, 20.0, 20.0, 20.0], index=pd.date_range("2013-01-01", periods=5, freq="h"))
     assert not implausible_mask(series).any()
+
+
+def test_gap_runs_give_start_end_and_length():
+    mask = pd.Series([False, True, True, False, True], index=pd.date_range("2013-01-01", periods=5, freq="h"))
+    runs = gap_runs(mask)
+    assert runs["hours"].tolist() == [2, 1]
+    assert runs["start"].iloc[0] == pd.Timestamp("2013-01-01 01:00")
+    assert runs["end"].iloc[0] == pd.Timestamp("2013-01-01 02:00")
+    assert gap_runs(pd.Series([False, False])).empty
