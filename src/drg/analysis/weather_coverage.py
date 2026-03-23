@@ -48,8 +48,11 @@ def implausible_mask(series: pd.Series) -> pd.Series:
     """Hours outside the plausible range or jumping too far from the previous hour."""
     low, high = PLAUSIBLE_RANGE_C
     out_of_range = (series < low) | (series > high)
-    jump = series.diff().abs() > MAX_HOURLY_STEP_C
-    return (out_of_range | jump).fillna(False)
+    # a spike differs from both neighbours; a real front moves the level and is not flagged
+    spike = ((series - series.shift(1)).abs() > MAX_HOURLY_STEP_C) & (
+        (series - series.shift(-1)).abs() > MAX_HOURLY_STEP_C
+    )
+    return (out_of_range | spike).fillna(False)
 
 
 def gap_runs(mask: pd.Series) -> pd.DataFrame:
