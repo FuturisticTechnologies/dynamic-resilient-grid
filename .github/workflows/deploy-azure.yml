@@ -124,6 +124,20 @@ jobs:
             cosign sign --yes "${{ steps.infra.outputs.registry }}/$image@$digest"
           done < "$RUNNER_TEMP/digests.txt"
 
+      - name: Attach build provenance to the images
+        run: |
+          cat > "$RUNNER_TEMP/provenance.json" <<EOF
+          {
+            "builder": {"id": "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"},
+            "buildType": "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/deploy-azure.yml",
+            "invocation": {"configSource": {"uri": "git+https://github.com/${GITHUB_REPOSITORY}@${GITHUB_REF}", "digest": {"sha1": "${GITHUB_SHA}"}}}
+          }
+          EOF
+          while read -r image digest; do
+            cosign attest --yes --type slsaprovenance \
+              --predicate "$RUNNER_TEMP/provenance.json" "${{ steps.infra.outputs.registry }}/$image@$digest"
+          done < "$RUNNER_TEMP/digests.txt"
+
       - name: Scan drg-api for Critical and High vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
