@@ -83,7 +83,7 @@ def fill_series(
         inside = run.start > series.index[0] and run.end < series.index[-1]
         method = "interpolated" if inside and run.hours <= max_interpolate_hours else "climatology"
         filled.loc[span] = (bridged if method == "interpolated" else climatology).loc[span]
-        provenance.loc[span] = method
+        provenance.loc[span] = method if filled.loc[span].notna().all() else "unfilled"
         gap_hours.loc[span] = run.hours
         reason = "missing" if series.loc[span].isna().all() else "implausible"
         log.append(
