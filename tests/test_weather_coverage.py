@@ -48,3 +48,18 @@ def test_grid_is_complete_and_missing_hours_are_nan():
 def test_missing_columns_are_reported():
     with pytest.raises(ValueError, match="temperature_c"):
         hourly_series(_weather().drop(columns=["temperature_c"]))
+
+
+def test_out_of_range_value_and_a_single_spike_are_flagged_but_not_the_hour_after():
+    series = hourly_series(_weather())
+    flagged = implausible_mask(series)
+    stamps = flagged[flagged].index
+    assert len(stamps) == 2
+    assert pd.Timestamp("2013-01-09 08:00") in stamps  # hour 200
+    assert pd.Timestamp("2013-01-11 10:00") in stamps  # hour 250
+    assert not flagged[pd.Timestamp("2013-01-11 11:00")]
+
+
+def test_a_level_shift_is_not_a_spike():
+    series = pd.Series([5.0, 5.0, 20.0, 20.0, 20.0], index=pd.date_range("2013-01-01", periods=5, freq="h"))
+    assert not implausible_mask(series).any()
