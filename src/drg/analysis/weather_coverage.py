@@ -140,9 +140,7 @@ def gaps_by_month(filled: pd.DataFrame, log: pd.DataFrame) -> pd.DataFrame:
     else:
         longest = pd.Series(dtype=float)
     table["longest_gap_hours"] = longest.reindex(table.index).fillna(0).astype(int)
-    table["share_filled"] = (
-        table["hours"] - table["hours"] + table[["interpolated", "climatology", "unfilled"]].sum(axis=1)
-    ) / table["hours"]
+    table["share_filled"] = table[["interpolated", "climatology", "unfilled"]].sum(axis=1) / table["hours"]
     return table.reset_index()
 
 
