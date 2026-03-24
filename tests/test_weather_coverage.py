@@ -72,3 +72,24 @@ def test_gap_runs_give_start_end_and_length():
     assert runs["start"].iloc[0] == pd.Timestamp("2013-01-01 01:00")
     assert runs["end"].iloc[0] == pd.Timestamp("2013-01-01 02:00")
     assert gap_runs(pd.Series([False, False])).empty
+
+
+def test_short_gap_is_interpolated_and_close_to_the_truth():
+    filled, log = _filled()
+    row = filled[filled["timestamp"] == pd.Timestamp("2013-01-01 10:00")].iloc[0]
+    truth = 10.0 + 5.0 * np.sin(2 * np.pi * (10 / 24.0))
+    assert row["provenance"] == "interpolated"
+    assert row["gap_hours"] == 2
+    assert row["temperature_c"] == pytest.approx(truth, abs=0.8)
+    assert log.loc[log["hours"] == 2, "filled_by"].iloc[0] == "interpolated"
+
+
+def test_long_gap_and_the_series_edge_use_climatology():
+    filled, log = _filled()
+    long_gap = filled[
+        (filled["timestamp"] >= "2013-01-05 04:00") & (filled["timestamp"] <= "2013-01-05 13:00")
+    ]
+    assert (long_gap["provenance"] == "climatology").all()
+    truth = 10.0 + 5.0 * np.sin(2 * np.pi * (long_gap["timestamp"].dt.hour / 24.0))
+    assert long_gap["temperature_c"].to_numpy() == pytest.approx(truth.to_numpy())
+    assert log.loc[log["hours"] == 10, "filled_by"].iloc[0] == "climatology"
