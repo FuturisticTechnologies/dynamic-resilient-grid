@@ -1,0 +1,58 @@
+"""Year-on-year demand growth trend by neighbourhood (DRG-223).
+
+Annual demand moves with the weather as well as with the underlying trend (more
+appliances, more households, electrification). To separate the two, each
+neighbourhood's daily demand is modelled as
+
+    demand(day) = level(year) + slope x heating_degrees(day)
+
+with one level per year and one weather slope. The level is the demand of a year
+at zero heating degrees, so the change in level from one year to the next is the
+**underlying** change. The rest of the change in the annual mean is the **weather**
+effect: ``slope x (change in mean heating degrees)``. The two add up exactly to the
+total change, and neighbourhoods are ranked on the underlying growth.
+
+Two measures are followed: the mean daily total (kWh) and the mean daily peak
+half-hour (kWh). The highest half-hour of the year is reported as well, without a
+weather split, since a single extreme day cannot be separated from weather.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+
+BASE_TEMPERATURE_C = 15.5  # heating degrees count below this daily mean temperature
+MIN_DAYS_PER_YEAR = 330  # a year with fewer usable days is not compared with its neighbours
+MIN_READINGS_PER_DAY = 40  # of 48 half-hours
+# annual measure -> daily column it averages
+METRICS = {"mean_daily_kwh": "total_kwh", "mean_daily_peak_kwh": "peak_kwh"}
+
+
+def daily_table(demand: pd.DataFrame, base_temperature_c: float = BASE_TEMPERATURE_C) -> pd.DataFrame:
+    """Daily total, peak half-hour, mean temperature and heating degrees per neighbourhood."""
+    required = ("timestamp", "neighbourhood_id", "demand_kwh", "temperature_c")
+    missing = [c for c in required if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
+    frame = demand[list(required)].dropna().copy()
+    frame["date"] = pd.to_datetime(frame["timestamp"]).dt.normalize()
+    daily = (
+        frame.groupby(["neighbourhood_id", "date"])
+        .agg(
+            readings=("demand_kwh", "size"),
+            total_kwh=("demand_kwh", "sum"),
+            peak_kwh=("demand_kwh", "max"),
+            temp_c=("temperature_c", "mean"),
+        )
+        .reset_index()
+    )
+    daily = daily[daily["readings"] >= MIN_READINGS_PER_DAY].copy()
+    daily["hdd"] = (base_temperature_c - daily["temp_c"]).clip(lower=0.0)
+    daily["year"] = daily["date"].dt.year
+    return daily.reset_index(drop=True)
