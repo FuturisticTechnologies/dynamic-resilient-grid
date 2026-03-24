@@ -176,6 +176,18 @@ jobs:
             [[ "$uid" == "10001" ]] || { echo "::error::$image runs as uid $uid"; exit 1; }
           done
 
+      - name: Verify image signatures before the rollout
+        env:
+          REGISTRY: ${{ steps.infra.outputs.registry }}
+        run: |
+          while read -r image digest; do
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$REGISTRY/$image@$digest" >/dev/null \
+              || { echo "::error::$image is not signed by this repository"; exit 1; }
+          done < "$RUNNER_TEMP/digests.txt"
+
       - name: Roll out the new images
         run: |
           az deployment group create \
