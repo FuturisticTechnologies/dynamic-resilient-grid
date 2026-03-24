@@ -56,3 +56,20 @@ def daily_table(demand: pd.DataFrame, base_temperature_c: float = BASE_TEMPERATU
     daily["hdd"] = (base_temperature_c - daily["temp_c"]).clip(lower=0.0)
     daily["year"] = daily["date"].dt.year
     return daily.reset_index(drop=True)
+
+
+def annual_table(daily: pd.DataFrame, min_days: int = MIN_DAYS_PER_YEAR) -> pd.DataFrame:
+    """Per neighbourhood and year: days of data, mean daily demand and peak, annual peak and weather."""
+    table = (
+        daily.groupby(["neighbourhood_id", "year"])
+        .agg(
+            days=("date", "size"),
+            mean_daily_kwh=("total_kwh", "mean"),
+            mean_daily_peak_kwh=("peak_kwh", "mean"),
+            annual_peak_kwh=("peak_kwh", "max"),
+            mean_hdd=("hdd", "mean"),
+        )
+        .reset_index()
+    )
+    table["complete"] = table["days"] >= min_days
+    return table
