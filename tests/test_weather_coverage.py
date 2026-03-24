@@ -133,3 +133,15 @@ def test_monthly_table_counts_gaps_and_the_longest():
     assert january["climatology"] == 10
     assert january["longest_gap_hours"] == 10
     assert january["share_filled"] == pytest.approx(14 / (14 * 24 - 1))
+
+
+def test_report_writes_the_gap_log_and_the_labelled_filled_values(tmp_path):
+    write_weather_report(_weather(), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["weather_coverage"]
+    assert section["provenance_hours"]["interpolated"] == 4
+    assert section["longest_gap_hours"] == 10
+    assert section["every_filled_value_labelled"] is True
+    assert section["data_period"] == {"start": "2013-01-01", "end": "2013-01-14"}
+    filled = pd.read_csv(tmp_path / "weather_filled_values.csv")
+    assert set(filled["provenance"]) == {"interpolated", "climatology"}
+    assert len(filled) == 14
