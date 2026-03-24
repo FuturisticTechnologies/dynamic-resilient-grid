@@ -120,3 +120,16 @@ def test_an_unlabelled_fill_is_caught():
     assert len(unlabelled_fills(broken)) == 4
     with pytest.raises(ValueError, match="no provenance label"):
         check_labels(broken)
+
+
+def test_monthly_table_counts_gaps_and_the_longest():
+    filled, log = _filled()
+    table = gaps_by_month(filled, log).set_index("month")
+    january = table.loc["2013-01"]
+    assert january["hours"] == 14 * 24 - 1
+    assert january["missing"] == 12
+    assert january["implausible"] == 2
+    assert january["interpolated"] == 4
+    assert january["climatology"] == 10
+    assert january["longest_gap_hours"] == 10
+    assert january["share_filled"] == pytest.approx(14 / (14 * 24 - 1))
