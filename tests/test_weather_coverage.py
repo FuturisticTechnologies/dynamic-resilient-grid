@@ -93,3 +93,30 @@ def test_long_gap_and_the_series_edge_use_climatology():
     truth = 10.0 + 5.0 * np.sin(2 * np.pi * (long_gap["timestamp"].dt.hour / 24.0))
     assert long_gap["temperature_c"].to_numpy() == pytest.approx(truth.to_numpy())
     assert log.loc[log["hours"] == 10, "filled_by"].iloc[0] == "climatology"
+
+
+def test_implausible_hours_are_replaced_and_labelled():
+    filled, log = _filled()
+    row = filled[filled["timestamp"] == pd.Timestamp("2013-01-09 08:00")].iloc[0]
+    assert row["original"] == 55.0
+    assert row["temperature_c"] < 20.0
+    assert row["provenance"] == "interpolated"
+    assert set(log["reason"]) == {"missing", "implausible"}
+
+
+def test_provenance_counts_and_label_check():
+    filled, _ = _filled()
+    counts = provenance_counts(filled)
+    assert counts["interpolated"] == 4  # 2 h gap, hour 200, hour 250
+    assert counts["climatology"] == 10
+    assert counts["unfilled"] == 0
+    check_labels(filled)
+
+
+def test_an_unlabelled_fill_is_caught():
+    filled, _ = _filled()
+    broken = filled.copy()
+    broken.loc[broken["provenance"] == "interpolated", "provenance"] = "observed"
+    assert len(unlabelled_fills(broken)) == 4
+    with pytest.raises(ValueError, match="no provenance label"):
+        check_labels(broken)
