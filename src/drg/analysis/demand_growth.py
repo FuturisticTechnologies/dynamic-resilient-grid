@@ -169,6 +169,8 @@ def write_growth_report(
     daily = daily_table(demand)
     annual = annual_changes(annual_table(daily))
     decomposition = decompose_all(daily, annual)
+    if decomposition.empty:
+        raise ValueError("need at least two consecutive complete years to measure growth")
     ranking = rank_growth(decomposition)
     write_report_table(annual, report_dir, "demand_growth_annual")
     write_report_table(decomposition, report_dir, "demand_growth_decomposition")
