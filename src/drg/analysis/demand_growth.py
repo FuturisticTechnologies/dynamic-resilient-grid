@@ -172,9 +172,9 @@ def write_growth_report(
     if decomposition.empty:
         raise ValueError("need at least two consecutive complete years to measure growth")
     ranking = rank_growth(decomposition)
-    write_report_table(annual, report_dir, "demand_growth_annual")
-    write_report_table(decomposition, report_dir, "demand_growth_decomposition")
-    write_report_table(ranking, report_dir, "demand_growth_ranking")
+    write_report_table(annual.round(4), report_dir, "demand_growth_annual")
+    write_report_table(decomposition.round(4), report_dir, "demand_growth_decomposition")
+    write_report_table(ranking.round(4), report_dir, "demand_growth_ranking")
     summary = {
         "ranking_by_underlying_growth": ranking["neighbourhood_id"].tolist(),
         "mean_underlying_pct": ranking.set_index("neighbourhood_id")["mean_underlying_pct"]
