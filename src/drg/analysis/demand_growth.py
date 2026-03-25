@@ -85,3 +85,16 @@ def annual_changes(annual: pd.DataFrame) -> pd.DataFrame:
         change = 100.0 * (out[column] / by_site[column].shift() - 1.0)
         out[f"{column}_change_pct"] = change.where(valid)
     return out
+
+
+def weather_model(daily: pd.DataFrame, value_col: str, min_days: int = MIN_DAYS_PER_YEAR) -> dict[str, Any]:
+    """Least-squares fit of ``value = level(year) + slope x heating degrees`` on complete years."""
+    counts = daily.groupby("year").size()
+    years = counts[counts >= min_days].index.tolist()
+    if not years:
+        raise ValueError("no year has enough days to fit the weather model")
+    part = daily[daily["year"].isin(years)]
+    levels = pd.get_dummies(part["year"]).to_numpy(dtype=float)
+    design = np.column_stack([levels, part["hdd"].to_numpy(dtype=float)])
+    coefficients, *_ = np.linalg.lstsq(design, part[value_col].to_numpy(dtype=float), rcond=None)
+    return {"slope": float(coefficients[-1]), "levels": pd.Series(coefficients[:-1], index=years)}
