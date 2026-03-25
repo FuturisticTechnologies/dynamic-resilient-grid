@@ -157,3 +157,27 @@ def rank_growth(decomposition: pd.DataFrame, metric: str = "mean_daily_kwh") -> 
     table["rank_underlying"] = table["mean_underlying_pct"].rank(ascending=False, method="min").astype(int)
     table["rank_total"] = table["mean_total_pct"].rank(ascending=False, method="min").astype(int)
     return table.sort_values("rank_underlying", kind="mergesort").reset_index(drop=True)
+
+
+def write_growth_report(
+    demand: pd.DataFrame, report_dir: str | Path, *, run_report: str | Path | None = None
+) -> dict[str, Any]:
+    """Write the annual, decomposition and ranking tables and add the ranking to the run report."""
+    daily = daily_table(demand)
+    annual = annual_changes(annual_table(daily))
+    decomposition = decompose_all(daily, annual)
+    ranking = rank_growth(decomposition)
+    write_report_table(annual, report_dir, "demand_growth_annual")
+    write_report_table(decomposition, report_dir, "demand_growth_decomposition")
+    write_report_table(ranking, report_dir, "demand_growth_ranking")
+    summary = {
+        "ranking_by_underlying_growth": ranking["neighbourhood_id"].tolist(),
+        "mean_underlying_pct": ranking.set_index("neighbourhood_id")["mean_underlying_pct"]
+        .round(3)
+        .to_dict(),
+        "complete_years": sorted(int(y) for y in annual.loc[annual["complete"], "year"].unique()),
+        "min_days_per_year": MIN_DAYS_PER_YEAR,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "demand_growth", summary, data_period(demand))
+    return {"annual": annual, "decomposition": decomposition, "ranking": ranking, "summary": summary}
