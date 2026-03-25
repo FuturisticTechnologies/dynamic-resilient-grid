@@ -98,3 +98,21 @@ def weather_model(daily: pd.DataFrame, value_col: str, min_days: int = MIN_DAYS_
     design = np.column_stack([levels, part["hdd"].to_numpy(dtype=float)])
     coefficients, *_ = np.linalg.lstsq(design, part[value_col].to_numpy(dtype=float), rcond=None)
     return {"slope": float(coefficients[-1]), "levels": pd.Series(coefficients[:-1], index=years)}
+
+
+def decompose_change(first: Any, second: Any, metric: str, model: dict[str, Any]) -> dict[str, float]:
+    """Total, weather and underlying change in ``metric`` between two annual rows."""
+    total = float(getattr(second, metric) - getattr(first, metric))
+    weather = float(model["slope"] * (second.mean_hdd - first.mean_hdd))
+    underlying = float(model["levels"][second.year] - model["levels"][first.year])
+    base = float(getattr(first, metric))
+    return {
+        "total_change": total,
+        "weather_effect": weather,
+        "underlying_change": underlying,
+        "residual": total - weather - underlying,
+        "total_pct": 100.0 * total / base,
+        "weather_pct": 100.0 * weather / base,
+        "underlying_pct": 100.0 * underlying / base,
+        "weather_slope": model["slope"],
+    }
