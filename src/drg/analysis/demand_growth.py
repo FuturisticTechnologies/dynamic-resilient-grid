@@ -139,3 +139,21 @@ def decompose_all(daily: pd.DataFrame, annual: pd.DataFrame) -> pd.DataFrame:
                         }
                     )
     return pd.DataFrame(rows)
+
+
+def rank_growth(decomposition: pd.DataFrame, metric: str = "mean_daily_kwh") -> pd.DataFrame:
+    """Mean yearly growth per neighbourhood, ranked on the underlying part (1 = fastest growing)."""
+    part = decomposition[decomposition["metric"] == metric]
+    table = (
+        part.groupby("neighbourhood_id")
+        .agg(
+            years=("year_to", "size"),
+            mean_total_pct=("total_pct", "mean"),
+            mean_weather_pct=("weather_pct", "mean"),
+            mean_underlying_pct=("underlying_pct", "mean"),
+        )
+        .reset_index()
+    )
+    table["rank_underlying"] = table["mean_underlying_pct"].rank(ascending=False, method="min").astype(int)
+    table["rank_total"] = table["mean_total_pct"].rank(ascending=False, method="min").astype(int)
+    return table.sort_values("rank_underlying", kind="mergesort").reset_index(drop=True)
