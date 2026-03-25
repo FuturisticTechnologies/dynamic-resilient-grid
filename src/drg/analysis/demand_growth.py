@@ -29,6 +29,7 @@ from drg.analysis.report_io import data_period, update_run_report, write_report_
 
 BASE_TEMPERATURE_C = 15.5  # heating degrees count below this daily mean temperature
 MIN_DAYS_PER_YEAR = 330  # a year with fewer usable days is not compared with its neighbours
+PERIODS_PER_DAY = 48
 MIN_READINGS_PER_DAY = 40  # of 48 half-hours
 # annual measure -> daily column it averages
 METRICS = {"mean_daily_kwh": "total_kwh", "mean_daily_peak_kwh": "peak_kwh"}
@@ -46,13 +47,15 @@ def daily_table(demand: pd.DataFrame, base_temperature_c: float = BASE_TEMPERATU
         frame.groupby(["neighbourhood_id", "date"])
         .agg(
             readings=("demand_kwh", "size"),
-            total_kwh=("demand_kwh", "sum"),
+            mean_kwh=("demand_kwh", "mean"),
             peak_kwh=("demand_kwh", "max"),
             temp_c=("temperature_c", "mean"),
         )
         .reset_index()
     )
     daily = daily[daily["readings"] >= MIN_READINGS_PER_DAY].copy()
+    # a day with a few missing half-hours is scaled to 48, so it is not read as a low day
+    daily["total_kwh"] = daily["mean_kwh"] * PERIODS_PER_DAY
     daily["hdd"] = (base_temperature_c - daily["temp_c"]).clip(lower=0.0)
     daily["year"] = daily["date"].dt.year
     return daily.reset_index(drop=True)
