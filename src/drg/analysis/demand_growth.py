@@ -116,3 +116,26 @@ def decompose_change(first: Any, second: Any, metric: str, model: dict[str, Any]
         "underlying_pct": 100.0 * underlying / base,
         "weather_slope": model["slope"],
     }
+
+
+def decompose_all(daily: pd.DataFrame, annual: pd.DataFrame) -> pd.DataFrame:
+    """The weather and underlying split for each neighbourhood, measure and consecutive complete years."""
+    rows = []
+    for nid, days in daily.groupby("neighbourhood_id"):
+        years = annual[(annual["neighbourhood_id"] == nid) & annual["complete"]].sort_values("year")
+        pairs = list(zip(years.itertuples(index=False), list(years.itertuples(index=False))[1:]))
+        for metric, column in METRICS.items():
+            model = weather_model(days, column)
+            for first, second in pairs:
+                if second.year - first.year == 1:
+                    split = decompose_change(first, second, metric, model)
+                    rows.append(
+                        {
+                            "neighbourhood_id": nid,
+                            "metric": metric,
+                            "year_from": first.year,
+                            "year_to": second.year,
+                            **split,
+                        }
+                    )
+    return pd.DataFrame(rows)
