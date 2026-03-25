@@ -357,3 +357,6 @@ Standard-tier plans and alert contacts are described in [runbooks/defender-for-c
 ## Repository security (DRG-199)
 
 Code owners, secret scanning and workflow restrictions are described in [runbooks/repository-security.md](runbooks/repository-security.md).
+## Image signing (DRG-200)
+
+Images are signed and their provenance attested on every deploy. See [runbooks/image-signing.md](runbooks/image-signing.md).
