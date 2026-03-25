@@ -73,3 +73,15 @@ def annual_table(daily: pd.DataFrame, min_days: int = MIN_DAYS_PER_YEAR) -> pd.D
     )
     table["complete"] = table["days"] >= min_days
     return table
+
+
+def annual_changes(annual: pd.DataFrame) -> pd.DataFrame:
+    """Percentage change on the previous year, only between consecutive complete years."""
+    out = annual.sort_values(["neighbourhood_id", "year"]).reset_index(drop=True)
+    by_site = out.groupby("neighbourhood_id")
+    previous_complete = by_site["complete"].shift().fillna(False).astype(bool)
+    valid = out["complete"] & previous_complete & (out["year"] - by_site["year"].shift() == 1)
+    for column in ("mean_daily_kwh", "mean_daily_peak_kwh", "annual_peak_kwh"):
+        change = 100.0 * (out[column] / by_site[column].shift() - 1.0)
+        out[f"{column}_change_pct"] = change.where(valid)
+    return out
