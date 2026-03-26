@@ -102,3 +102,12 @@ def test_annual_peak_is_higher_in_the_cold_year_and_missing_columns_are_reported
     assert annual.loc[("N01", 2013), "annual_peak_kwh"] > annual.loc[("N01", 2012), "annual_peak_kwh"]
     with pytest.raises(ValueError, match="temperature_c"):
         daily_table(_demand().drop(columns=["temperature_c"]))
+
+
+def test_neighbourhoods_are_ranked_on_underlying_growth():
+    daily = daily_table(_demand())
+    ranking = rank_growth(decompose_all(daily, annual_table(daily)))
+    assert ranking["neighbourhood_id"].tolist() == ["N02", "N01"]
+    assert ranking["rank_underlying"].tolist() == [1, 2]
+    n01 = ranking.set_index("neighbourhood_id").loc["N01"]
+    assert n01["mean_total_pct"] != pytest.approx(n01["mean_underlying_pct"])  # weather moves the total
