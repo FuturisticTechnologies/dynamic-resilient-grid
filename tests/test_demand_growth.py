@@ -40,3 +40,24 @@ def _site(nid: str, growth: float, last: str = "2014-12-31") -> pd.DataFrame:
 
 def _demand() -> pd.DataFrame:
     return pd.concat([_site("N01", 1.0), _site("N02", 3.0)], ignore_index=True)
+
+
+def test_daily_table_has_one_row_per_day_with_heating_degrees():
+    daily = daily_table(_site("N01", 1.0, last="2012-12-31"))
+    assert len(daily) == 366
+    assert daily["hdd"].min() == 0.0
+    assert daily["total_kwh"].iloc[0] == pytest.approx(BASE + SLOPE * daily["hdd"].iloc[0])
+
+
+def test_annual_table_marks_a_short_year_incomplete():
+    annual = annual_table(daily_table(_site("N01", 1.0, last="2015-04-10"))).set_index("year")
+    assert annual["complete"].to_dict() == {2012: True, 2013: True, 2014: True, 2015: False}
+    assert annual.loc[2013, "mean_hdd"] > annual.loc[2012, "mean_hdd"]  # the cold year
+
+
+def test_a_day_with_missing_half_hours_is_scaled_not_read_as_a_low_day():
+    frame = _site("N01", 1.0, last="2012-12-31")
+    frame = frame.drop(index=frame.index[10:16])  # six half-hours missing on 1 January
+    daily = daily_table(frame)
+    assert daily["readings"].iloc[0] == 42
+    assert daily["total_kwh"].iloc[0] == pytest.approx(BASE + SLOPE * daily["hdd"].iloc[0])
