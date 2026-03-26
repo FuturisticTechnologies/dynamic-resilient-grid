@@ -1,0 +1,40 @@
+"""Load factor and diversity factor by neighbourhood (DRG-224).
+
+* **Load factor** = mean demand / peak demand over the baseline data, between 0 and 1.
+  A low value means a peaky load.
+* **Diversity factor** = sum of the households' own maximum demands / the maximum
+  demand of the group, always at least 1. A high value means households rarely peak
+  together.
+
+The first needs only the neighbourhood table. The second needs each household's own
+peak; where the household readings are not to hand it is *implied* from an assumed
+household maximum demand, and the output says which method was used.
+
+Both factors are compared with a working range for domestic low-voltage groups and a
+neighbourhood outside it is flagged with an explanation drawn from its own numbers.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.peak_timing import SEASON_BY_MONTH
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+
+HOURS_PER_PERIOD = 0.5
+# working ranges (lower, upper); confirm against current DNO planning guidance before they are quoted
+TYPICAL_RANGES = {"load_factor": (0.30, 0.55), "diversity_factor": (2.0, 5.0)}
+RANGE_SOURCE = "working range for domestic low-voltage groups; confirm against current DNO planning guidance"
+# used only when household-level peaks are not available
+ASSUMED_HOUSEHOLD_MAX_KW = 6.0
+REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
+
+
+def _require(demand: pd.DataFrame) -> None:
+    missing = [c for c in REQUIRED if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
