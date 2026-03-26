@@ -81,3 +81,17 @@ def test_weather_model_recovers_the_known_slope_and_levels():
 def test_weather_model_needs_a_complete_year():
     with pytest.raises(ValueError, match="enough days"):
         weather_model(daily_table(_site("N01", 1.0, last="2012-03-01")), "total_kwh")
+
+
+def test_underlying_change_is_the_trend_and_the_parts_add_up():
+    daily = daily_table(_demand())
+    decomposition = decompose_all(daily, annual_table(daily))
+    n02 = decomposition[
+        (decomposition["neighbourhood_id"] == "N02") & (decomposition["metric"] == "mean_daily_kwh")
+    ]
+    assert n02["underlying_change"].tolist() == pytest.approx([3.0, 3.0])
+    assert n02["residual"].abs().max() < 1e-9
+    cold_year = n02[n02["year_to"] == 2013].iloc[0]
+    assert cold_year["weather_effect"] > 0  # 2013 was colder, so demand rose for weather alone
+    warm_back = n02[n02["year_to"] == 2014].iloc[0]
+    assert warm_back["weather_effect"] < 0
