@@ -69,3 +69,15 @@ def test_annual_changes_only_between_consecutive_complete_years():
     assert pd.isna(by_year[2012])
     assert not pd.isna(by_year[2013])
     assert pd.isna(by_year[2015])  # 2015 is incomplete
+
+
+def test_weather_model_recovers_the_known_slope_and_levels():
+    daily = daily_table(_site("N01", 1.0))
+    model = weather_model(daily, "total_kwh")
+    assert model["slope"] == pytest.approx(SLOPE)
+    assert model["levels"].to_dict() == pytest.approx({2012: BASE, 2013: BASE + 1.0, 2014: BASE + 2.0})
+
+
+def test_weather_model_needs_a_complete_year():
+    with pytest.raises(ValueError, match="enough days"):
+        weather_model(daily_table(_site("N01", 1.0, last="2012-03-01")), "total_kwh")
