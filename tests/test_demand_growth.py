@@ -61,3 +61,11 @@ def test_a_day_with_missing_half_hours_is_scaled_not_read_as_a_low_day():
     daily = daily_table(frame)
     assert daily["readings"].iloc[0] == 42
     assert daily["total_kwh"].iloc[0] == pytest.approx(BASE + SLOPE * daily["hdd"].iloc[0])
+
+
+def test_annual_changes_only_between_consecutive_complete_years():
+    annual = annual_changes(annual_table(daily_table(_site("N01", 1.0, last="2015-04-10"))))
+    by_year = annual.set_index("year")["mean_daily_kwh_change_pct"]
+    assert pd.isna(by_year[2012])
+    assert not pd.isna(by_year[2013])
+    assert pd.isna(by_year[2015])  # 2015 is incomplete
