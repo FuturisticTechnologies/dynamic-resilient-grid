@@ -95,3 +95,10 @@ def test_underlying_change_is_the_trend_and_the_parts_add_up():
     assert cold_year["weather_effect"] > 0  # 2013 was colder, so demand rose for weather alone
     warm_back = n02[n02["year_to"] == 2014].iloc[0]
     assert warm_back["weather_effect"] < 0
+
+
+def test_annual_peak_is_higher_in_the_cold_year_and_missing_columns_are_reported():
+    annual = annual_table(daily_table(_demand())).set_index(["neighbourhood_id", "year"])
+    assert annual.loc[("N01", 2013), "annual_peak_kwh"] > annual.loc[("N01", 2012), "annual_peak_kwh"]
+    with pytest.raises(ValueError, match="temperature_c"):
+        daily_table(_demand().drop(columns=["temperature_c"]))
