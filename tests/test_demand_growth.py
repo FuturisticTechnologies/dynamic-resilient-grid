@@ -111,3 +111,17 @@ def test_neighbourhoods_are_ranked_on_underlying_growth():
     assert ranking["rank_underlying"].tolist() == [1, 2]
     n01 = ranking.set_index("neighbourhood_id").loc["N01"]
     assert n01["mean_total_pct"] != pytest.approx(n01["mean_underlying_pct"])  # weather moves the total
+
+
+def test_report_ranks_the_neighbourhoods_with_the_data_dates(tmp_path):
+    write_growth_report(_demand(), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["demand_growth"]
+    assert section["ranking_by_underlying_growth"] == ["N02", "N01"]
+    assert section["complete_years"] == [2012, 2013, 2014]
+    assert section["data_period"] == {"start": "2012-01-01", "end": "2014-12-31"}
+    assert (tmp_path / "demand_growth_decomposition.csv").exists()
+
+
+def test_a_single_year_cannot_give_growth(tmp_path):
+    with pytest.raises(ValueError, match="two consecutive"):
+        write_growth_report(_site("N01", 1.0, last="2012-12-31"), tmp_path)
