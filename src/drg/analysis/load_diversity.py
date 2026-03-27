@@ -85,3 +85,11 @@ def diversity_from_household_peaks(household_peaks: pd.DataFrame, group: pd.Data
         raise ValueError(f"household peaks are missing {missing}")
     own_max_kw = household_peaks.groupby("neighbourhood_id")["peak_kwh"].sum() / HOURS_PER_PERIOD
     return (own_max_kw / group.set_index("neighbourhood_id")["peak_kw"]).dropna().rename("diversity_factor")
+
+
+def diversity_from_assumption(
+    group: pd.DataFrame, household_max_kw: float = ASSUMED_HOUSEHOLD_MAX_KW
+) -> pd.Series:
+    """Registered households times the assumed household maximum, over the group maximum."""
+    indexed = group.set_index("neighbourhood_id")
+    return (indexed["households"] * household_max_kw / indexed["peak_kw"]).rename("diversity_factor")
