@@ -112,3 +112,19 @@ def factor_table(
     table["diversity_method"] = table["neighbourhood_id"].map(method)
     table["admd_kw_per_household"] = table["peak_kw"] / table["households"]
     return table
+
+
+def flag_outside_range(
+    table: pd.DataFrame, ranges: dict[str, tuple[float, float]] | None = None
+) -> pd.DataFrame:
+    """Add a ``below``/``within``/``above`` status for each factor and an overall flag."""
+    limits = {**TYPICAL_RANGES, **(ranges or {})}
+    out = table.copy()
+    for name, (low, high) in limits.items():
+        out[f"{name}_status"] = np.where(
+            out[name] < low, "below", np.where(out[name] > high, "above", "within")
+        )
+    out["outside_range"] = (out["load_factor_status"] != "within") | (
+        out["diversity_factor_status"] != "within"
+    )
+    return out
