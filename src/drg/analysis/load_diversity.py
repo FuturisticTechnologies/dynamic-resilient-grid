@@ -93,3 +93,22 @@ def diversity_from_assumption(
     """Registered households times the assumed household maximum, over the group maximum."""
     indexed = group.set_index("neighbourhood_id")
     return (indexed["households"] * household_max_kw / indexed["peak_kw"]).rename("diversity_factor")
+
+
+def factor_table(
+    demand: pd.DataFrame,
+    household_peaks: pd.DataFrame | None = None,
+    household_max_kw: float = ASSUMED_HOUSEHOLD_MAX_KW,
+) -> pd.DataFrame:
+    """Load and diversity factor per neighbourhood, with the method behind the diversity figure."""
+    table = group_table(demand)
+    diversity = diversity_from_assumption(table, household_max_kw)
+    method = pd.Series("assumed household maximum", index=diversity.index)
+    if household_peaks is not None:
+        measured = diversity_from_household_peaks(household_peaks, table)
+        diversity.loc[measured.index] = measured
+        method.loc[measured.index] = "household peaks"
+    table["diversity_factor"] = table["neighbourhood_id"].map(diversity)
+    table["diversity_method"] = table["neighbourhood_id"].map(method)
+    table["admd_kw_per_household"] = table["peak_kw"] / table["households"]
+    return table
