@@ -32,6 +32,8 @@ RANGE_SOURCE = "working range for domestic low-voltage groups; confirm against c
 # used only when household-level peaks are not available
 ASSUMED_HOUSEHOLD_MAX_KW = 6.0
 REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
+# a half-hour with fewer than this share of homes reporting understates demand and the peak
+MIN_COVERAGE = 0.5
 
 
 def _require(demand: pd.DataFrame) -> None:
@@ -40,10 +42,19 @@ def _require(demand: pd.DataFrame) -> None:
         raise ValueError(f"demand table is missing {missing}")
 
 
+def _usable_half_hours(demand: pd.DataFrame, min_coverage: float = MIN_COVERAGE) -> pd.DataFrame:
+    """Half-hours with a value and, where counts exist, at least ``min_coverage`` of homes reporting."""
+    frame = demand.dropna(subset=["demand_kwh"])
+    if {"n_households_reporting", "n_households_registered"} <= set(frame.columns):
+        share = frame["n_households_reporting"] / frame["n_households_registered"]
+        frame = frame[share >= min_coverage]
+    return frame.copy()
+
+
 def group_table(demand: pd.DataFrame) -> pd.DataFrame:
     """Mean, peak and 95th percentile demand in kW, the load factor and the household count."""
     _require(demand)
-    frame = demand.dropna(subset=["demand_kwh"]).copy()
+    frame = _usable_half_hours(demand)
     frame["kw"] = frame["demand_kwh"] / HOURS_PER_PERIOD
     households = "n_households_registered" if "n_households_registered" in frame.columns else "n_households"
     grouped = frame.groupby("neighbourhood_id")
