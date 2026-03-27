@@ -59,3 +59,14 @@ def run_lock(directory: Path) -> Iterator[Path]:
         yield lock
     finally:
         release_run_lock(directory)
+
+
+def publish_file(src: Path, dst: Path) -> None:
+    """Copy a finished file to its live path in one replace."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".tmp")
+    with open(src, "rb") as fin, open(tmp, "wb") as fout:
+        shutil.copyfileobj(fin, fout)
+        fout.flush()
+        os.fsync(fout.fileno())
+    os.replace(tmp, dst)
