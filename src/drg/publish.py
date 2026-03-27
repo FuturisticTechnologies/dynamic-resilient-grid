@@ -49,3 +49,13 @@ def acquire_or_clear_stale(directory: Path, stale_after_s: float = STALE_AFTER_S
     if lock.exists() and _is_stale(lock, stale_after_s):
         lock.unlink(missing_ok=True)
     return acquire_run_lock(directory)
+
+
+@contextmanager
+def run_lock(directory: Path) -> Iterator[Path]:
+    """Hold the run lock for the duration of a pipeline run."""
+    lock = acquire_or_clear_stale(directory)
+    try:
+        yield lock
+    finally:
+        release_run_lock(directory)
