@@ -128,3 +128,36 @@ def flag_outside_range(
         out["diversity_factor_status"] != "within"
     )
     return out
+
+
+def _explain(row: pd.Series, name: str) -> str:
+    status = row[f"{name}_status"]
+    if name == "load_factor":
+        if status == "above":
+            return "demand is unusually flat; check for a non-domestic load or a smoothed series"
+        if row["peak_to_p95"] > 1.25:
+            return (
+                f"the peak is {row['peak_to_p95']:.2f} times the 95th percentile, so a few extreme "
+                "half-hours set the peak and pull the load factor down"
+            )
+        return "demand is strongly evening-peaked over a low overnight base, as expected for domestic load"
+    assumed = row["diversity_method"] == "assumed household maximum"
+    basis = f" (assumed household maximum {ASSUMED_HOUSEHOLD_MAX_KW:g} kW)" if assumed else ""
+    if status == "below":
+        if row["households"] < 50:
+            return (
+                f"only {int(row['households'])} households: a small group peaks together, so diversity is low"
+            )
+        return f"household maxima are low against the group peak{basis}; households may peak together"
+    return f"the group peak is low against the sum of household maxima{basis}; check the household maximum or smoothing"
+
+
+def explain_flags(flagged: pd.DataFrame) -> pd.DataFrame:
+    """Add an ``explanation`` for every factor outside its range, empty where both are within."""
+    texts = []
+    for _, row in flagged.iterrows():
+        parts = [
+            _explain(row, n) for n in ("load_factor", "diversity_factor") if row[f"{n}_status"] != "within"
+        ]
+        texts.append("; ".join(parts))
+    return flagged.assign(explanation=texts)
