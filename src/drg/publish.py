@@ -37,3 +37,15 @@ def acquire_run_lock(directory: Path) -> Path:
 
 def release_run_lock(directory: Path) -> None:
     (directory / LOCK_NAME).unlink(missing_ok=True)
+
+
+def _is_stale(path: Path, stale_after_s: float) -> bool:
+    return time.time() - path.stat().st_mtime > stale_after_s
+
+
+def acquire_or_clear_stale(directory: Path, stale_after_s: float = STALE_AFTER_S) -> Path:
+    """Take the lock, clearing it first when the holder died long ago."""
+    lock = directory / LOCK_NAME
+    if lock.exists() and _is_stale(lock, stale_after_s):
+        lock.unlink(missing_ok=True)
+    return acquire_run_lock(directory)
