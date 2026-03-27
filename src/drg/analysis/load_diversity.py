@@ -38,3 +38,24 @@ def _require(demand: pd.DataFrame) -> None:
     missing = [c for c in REQUIRED if c not in demand.columns]
     if missing:
         raise ValueError(f"demand table is missing {missing}")
+
+
+def group_table(demand: pd.DataFrame) -> pd.DataFrame:
+    """Mean, peak and 95th percentile demand in kW, the load factor and the household count."""
+    _require(demand)
+    frame = demand.dropna(subset=["demand_kwh"]).copy()
+    frame["kw"] = frame["demand_kwh"] / HOURS_PER_PERIOD
+    households = "n_households_registered" if "n_households_registered" in frame.columns else "n_households"
+    grouped = frame.groupby("neighbourhood_id")
+    table = pd.DataFrame(
+        {
+            "half_hours": grouped.size(),
+            "mean_kw": grouped["kw"].mean(),
+            "peak_kw": grouped["kw"].max(),
+            "p95_kw": grouped["kw"].quantile(0.95),
+            "households": grouped[households].max(),
+        }
+    )
+    table["load_factor"] = table["mean_kw"] / table["peak_kw"]
+    table["peak_to_p95"] = table["peak_kw"] / table["p95_kw"]
+    return table.reset_index()
