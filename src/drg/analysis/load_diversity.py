@@ -59,3 +59,14 @@ def group_table(demand: pd.DataFrame) -> pd.DataFrame:
     table["load_factor"] = table["mean_kw"] / table["peak_kw"]
     table["peak_to_p95"] = table["peak_kw"] / table["p95_kw"]
     return table.reset_index()
+
+
+def seasonal_load_factors(demand: pd.DataFrame) -> pd.DataFrame:
+    """Load factor for each neighbourhood and season of the data."""
+    _require(demand)
+    frame = demand.dropna(subset=["demand_kwh"]).copy()
+    frame["season"] = pd.to_datetime(frame["timestamp"]).dt.month.map(SEASON_BY_MONTH)
+    grouped = frame.groupby(["neighbourhood_id", "season"])["demand_kwh"]
+    table = grouped.agg(half_hours="size", mean_kwh="mean", peak_kwh="max").reset_index()
+    table["load_factor"] = table["mean_kwh"] / table["peak_kwh"]
+    return table
