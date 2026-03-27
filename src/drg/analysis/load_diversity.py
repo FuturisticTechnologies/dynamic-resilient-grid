@@ -161,3 +161,28 @@ def explain_flags(flagged: pd.DataFrame) -> pd.DataFrame:
         ]
         texts.append("; ".join(parts))
     return flagged.assign(explanation=texts)
+
+
+def write_factor_report(
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    household_peaks: pd.DataFrame | None = None,
+    household_max_kw: float = ASSUMED_HOUSEHOLD_MAX_KW,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write the factor and seasonal tables and add the flagged neighbourhoods to the run report."""
+    table = explain_flags(flag_outside_range(factor_table(demand, household_peaks, household_max_kw)))
+    seasonal = seasonal_load_factors(demand)
+    write_report_table(table, report_dir, "load_diversity_factors")
+    write_report_table(seasonal, report_dir, "load_factor_by_season")
+    flagged = table[table["outside_range"]]
+    summary = {
+        "ranges": {k: list(v) for k, v in TYPICAL_RANGES.items()},
+        "range_source": RANGE_SOURCE,
+        "flagged": dict(zip(flagged["neighbourhood_id"], flagged["explanation"])),
+        "diversity_methods": sorted(table["diversity_method"].unique().tolist()),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "load_diversity", summary, data_period(demand))
+    return {"table": table, "seasonal": seasonal, "summary": summary}
