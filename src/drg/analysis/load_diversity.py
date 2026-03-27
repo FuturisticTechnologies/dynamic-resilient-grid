@@ -70,3 +70,18 @@ def seasonal_load_factors(demand: pd.DataFrame) -> pd.DataFrame:
     table = grouped.agg(half_hours="size", mean_kwh="mean", peak_kwh="max").reset_index()
     table["load_factor"] = table["mean_kwh"] / table["peak_kwh"]
     return table
+
+
+def diversity_from_household_peaks(household_peaks: pd.DataFrame, group: pd.DataFrame) -> pd.Series:
+    """Sum of the households' own maxima over the group maximum, per neighbourhood.
+
+    ``household_peaks`` has ``neighbourhood_id``, ``household_id`` and ``peak_kwh``, the
+    highest half-hour of each household.
+    """
+    missing = [
+        c for c in ("neighbourhood_id", "household_id", "peak_kwh") if c not in household_peaks.columns
+    ]
+    if missing:
+        raise ValueError(f"household peaks are missing {missing}")
+    own_max_kw = household_peaks.groupby("neighbourhood_id")["peak_kwh"].sum() / HOURS_PER_PERIOD
+    return (own_max_kw / group.set_index("neighbourhood_id")["peak_kw"]).dropna().rename("diversity_factor")
