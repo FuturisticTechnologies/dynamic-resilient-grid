@@ -103,3 +103,19 @@ def test_a_range_can_be_changed():
         "neighbourhood_id"
     )
     assert flagged["load_factor_status"].eq("within").all()
+
+
+def test_each_flag_is_explained_from_the_numbers():
+    flagged = explain_flags(flag_outside_range(factor_table(_demand(), _household_peaks()))).set_index(
+        "neighbourhood_id"
+    )
+    assert flagged.loc["N01", "explanation"] == ""
+    assert "extreme half-hours" in flagged.loc["N02", "explanation"]
+    assert "unusually flat" in flagged.loc["N03", "explanation"]
+    assert "assumed household maximum" in flagged.loc["N03", "explanation"]
+
+
+def test_a_small_group_is_explained_by_its_size():
+    small = pd.concat([_site("N09", 5.0, 10.0, households=20)], ignore_index=True)
+    flagged = explain_flags(flag_outside_range(factor_table(small), {"diversity_factor": (30.0, 40.0)}))
+    assert "only 20 households" in flagged["explanation"].iloc[0]
