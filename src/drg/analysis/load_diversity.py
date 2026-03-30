@@ -160,7 +160,7 @@ def _explain(row: pd.Series, name: str) -> str:
                 f"only {int(row['households'])} households: a small group peaks together, so diversity is low"
             )
         return f"household maxima are low against the group peak{basis}; households may peak together"
-    return f"the group peak is low against the sum of household maxima{basis}; check the household maximum or smoothing"
+    return f"the group peak is low against the sum of household maxima{basis}; check the maximum or smoothing"
 
 
 def explain_flags(flagged: pd.DataFrame) -> pd.DataFrame:
