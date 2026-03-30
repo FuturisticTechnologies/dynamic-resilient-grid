@@ -88,3 +88,18 @@ def test_factor_table_says_which_method_each_figure_used():
     assert table.loc["N02", "diversity_method"] == "assumed household maximum"
     assert table.loc["N01", "diversity_factor"] == pytest.approx(4.0)
     assert table.loc["N01", "admd_kw_per_household"] == pytest.approx(0.2)
+
+
+def test_factors_outside_the_range_are_flagged():
+    flagged = flag_outside_range(factor_table(_demand(), _household_peaks())).set_index("neighbourhood_id")
+    assert flagged["load_factor_status"].to_dict() == {"N01": "within", "N02": "below", "N03": "above"}
+    assert flagged.loc["N01", "diversity_factor_status"] == "within"
+    assert bool(flagged.loc["N01", "outside_range"]) is False
+    assert bool(flagged.loc["N02", "outside_range"]) is True
+
+
+def test_a_range_can_be_changed():
+    flagged = flag_outside_range(factor_table(_demand()), {"load_factor": (0.05, 1.0)}).set_index(
+        "neighbourhood_id"
+    )
+    assert flagged["load_factor_status"].eq("within").all()
