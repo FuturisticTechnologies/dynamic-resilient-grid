@@ -67,3 +67,24 @@ def test_assumed_household_maximum_gives_the_implied_diversity():
     diversity = diversity_from_assumption(group_table(_demand()), household_max_kw=6.0)
     assert diversity["N01"] == pytest.approx(100 * 6.0 / 20.0)
     assert diversity["N03"] == pytest.approx(100 * 6.0 / 10.0)
+
+
+def _household_peaks() -> pd.DataFrame:
+    """One hundred N01 homes, each with a 0.4 kWh half-hour at its own maximum."""
+    return pd.DataFrame(
+        {"neighbourhood_id": "N01", "household_id": [f"H{i}" for i in range(100)], "peak_kwh": 0.4}
+    )
+
+
+def test_household_peaks_give_the_measured_diversity():
+    diversity = diversity_from_household_peaks(_household_peaks(), group_table(_demand()))
+    assert diversity["N01"] == pytest.approx(100 * 0.4 / 0.5 / 20.0)  # 80 kW of own maxima over a 20 kW peak
+    assert list(diversity.index) == ["N01"]
+
+
+def test_factor_table_says_which_method_each_figure_used():
+    table = factor_table(_demand(), _household_peaks()).set_index("neighbourhood_id")
+    assert table.loc["N01", "diversity_method"] == "household peaks"
+    assert table.loc["N02", "diversity_method"] == "assumed household maximum"
+    assert table.loc["N01", "diversity_factor"] == pytest.approx(4.0)
+    assert table.loc["N01", "admd_kw_per_household"] == pytest.approx(0.2)
