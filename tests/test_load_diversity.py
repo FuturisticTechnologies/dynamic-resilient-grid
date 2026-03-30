@@ -61,3 +61,9 @@ def test_half_hours_with_too_few_households_reporting_are_ignored():
     table = group_table(demand).set_index("neighbourhood_id")
     assert table.loc["N01", "load_factor"] == pytest.approx(1.0)
     assert table.loc["N01", "half_hours"] == 99
+
+
+def test_assumed_household_maximum_gives_the_implied_diversity():
+    diversity = diversity_from_assumption(group_table(_demand()), household_max_kw=6.0)
+    assert diversity["N01"] == pytest.approx(100 * 6.0 / 20.0)
+    assert diversity["N03"] == pytest.approx(100 * 6.0 / 10.0)
