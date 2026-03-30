@@ -119,3 +119,19 @@ def test_a_small_group_is_explained_by_its_size():
     small = pd.concat([_site("N09", 5.0, 10.0, households=20)], ignore_index=True)
     flagged = explain_flags(flag_outside_range(factor_table(small), {"diversity_factor": (30.0, 40.0)}))
     assert "only 20 households" in flagged["explanation"].iloc[0]
+
+
+def test_report_lists_flagged_neighbourhoods_with_the_range_source(tmp_path):
+    write_factor_report(_demand(), tmp_path, household_peaks=_household_peaks())
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["load_diversity"]
+    assert sorted(section["flagged"]) == ["N02", "N03"]
+    assert section["ranges"]["load_factor"] == [0.3, 0.55]
+    assert "confirm" in section["range_source"]
+    assert section["data_period"] == {"start": "2013-01-07", "end": "2013-01-09"}
+    assert section["diversity_methods"] == ["assumed household maximum", "household peaks"]
+    assert (tmp_path / "load_factor_by_season.csv").exists()
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="demand_kwh"):
+        group_table(_demand().drop(columns=["demand_kwh"]))
