@@ -25,6 +25,7 @@ permissions:
 jobs:
   scale:
     name: Scale ${{ matrix.env }} dashboards
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.NONPROD_SCALE_ENABLED != 'false' }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
