@@ -70,3 +70,20 @@ def publish_file(src: Path, dst: Path) -> None:
         fout.flush()
         os.fsync(fout.fileno())
     os.replace(tmp, dst)
+
+
+def publish_directory(staging: Path, live: Path) -> None:
+    """Swap a finished staging directory into the live path."""
+    old = live.with_name(live.name + ".old")
+    if old.exists():
+        shutil.rmtree(old)
+    if live.exists():
+        os.replace(live, old)
+    try:
+        os.replace(staging, live)
+    except OSError:
+        if old.exists():
+            os.replace(old, live)
+        raise
+    if old.exists():
+        shutil.rmtree(old)
