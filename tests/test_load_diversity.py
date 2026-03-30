@@ -38,3 +38,26 @@ def _demand() -> pd.DataFrame:
     return pd.concat(
         [_site("N01", 5.0, 10.0), _site("N02", 1.0, 10.0), _site("N03", 5.0, 5.0)], ignore_index=True
     )
+
+
+def test_load_factor_is_mean_over_peak():
+    table = group_table(_demand()).set_index("neighbourhood_id")
+    assert table.loc["N01", "load_factor"] == pytest.approx((99 * 5.0 + 10.0) / 100 / 10.0)
+    assert table.loc["N02", "load_factor"] == pytest.approx(1.09 / 10.0)
+    assert table.loc["N03", "load_factor"] == pytest.approx(1.0)
+    assert table.loc["N01", "peak_kw"] == pytest.approx(20.0)  # 10 kWh in half an hour
+
+
+def test_seasonal_load_factor_has_one_row_per_neighbourhood_and_season():
+    seasonal = seasonal_load_factors(_demand())
+    assert seasonal["season"].unique().tolist() == ["winter"]
+    assert len(seasonal) == 3
+
+
+def test_half_hours_with_too_few_households_reporting_are_ignored():
+    demand = _demand()
+    spike = (demand["neighbourhood_id"] == "N01") & (demand["demand_kwh"] == 10.0)
+    demand.loc[spike, "n_households_reporting"] = 10  # 10% of homes: the spike is a partial reading
+    table = group_table(demand).set_index("neighbourhood_id")
+    assert table.loc["N01", "load_factor"] == pytest.approx(1.0)
+    assert table.loc["N01", "half_hours"] == 99
