@@ -100,3 +100,24 @@ def all_windows(
     """Thresholds for every window of every length."""
     parts = [window_thresholds(demand, days, step_days, percentile) for days in window_lengths]
     return pd.concat(parts, ignore_index=True)
+
+
+def stability_table(windows: pd.DataFrame, reference: pd.Series) -> pd.DataFrame:
+    """Spread and largest deviation from the reference per neighbourhood and window length."""
+    frame = windows.copy()
+    frame["reference_kwh"] = frame["neighbourhood_id"].map(reference)
+    frame["abs_dev_pct"] = 100.0 * (frame["p95_kwh"] - frame["reference_kwh"]).abs() / frame["reference_kwh"]
+    table = (
+        frame.groupby(["neighbourhood_id", "window_days"])
+        .agg(
+            n_windows=("p95_kwh", "size"),
+            mean_p95_kwh=("p95_kwh", "mean"),
+            min_p95_kwh=("p95_kwh", "min"),
+            max_p95_kwh=("p95_kwh", "max"),
+            reference_kwh=("reference_kwh", "first"),
+            max_abs_dev_pct=("abs_dev_pct", "max"),
+        )
+        .reset_index()
+    )
+    table["spread_pct"] = 100.0 * (table["max_p95_kwh"] - table["min_p95_kwh"]) / table["reference_kwh"]
+    return table
