@@ -121,3 +121,25 @@ def stability_table(windows: pd.DataFrame, reference: pd.Series) -> pd.DataFrame
     )
     table["spread_pct"] = 100.0 * (table["max_p95_kwh"] - table["min_p95_kwh"]) / table["reference_kwh"]
     return table
+
+
+def recommend_window(stability: pd.DataFrame, tolerance_pct: float = TOLERANCE_PCT) -> dict[str, Any]:
+    """The shortest window length that keeps every neighbourhood's threshold within the tolerance."""
+    worst = stability.groupby("window_days")["max_abs_dev_pct"].max()
+    stable = worst[worst <= tolerance_pct]
+    if stable.empty:
+        return {
+            "window_days": None,
+            "tolerance_pct": tolerance_pct,
+            "reason": (
+                f"no window length keeps every neighbourhood within {tolerance_pct:g}% of the full-period "
+                "threshold; use the full period and look at the trend in demand"
+            ),
+        }
+    shortest = int(stable.index.min())
+    return {
+        "window_days": shortest,
+        "tolerance_pct": tolerance_pct,
+        "worst_deviation_pct": float(stable.loc[shortest]),
+        "reason": f"{shortest} days is the shortest window that stays within {tolerance_pct:g}% everywhere",
+    }
