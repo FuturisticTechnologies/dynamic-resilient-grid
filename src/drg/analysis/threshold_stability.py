@@ -1,0 +1,46 @@
+"""P95 threshold stability across years and window lengths (DRG-225).
+
+The stress threshold is the 95th percentile of a neighbourhood's baseline demand
+(``drg.stress.detection``). This module asks how much that threshold depends on the
+data used to set it:
+
+* **by year** -- the P95 of each calendar year against the full-period P95;
+* **by window length** -- the P95 of every window of 30, 60, 90, 180 and 365 days
+  (windows start every 30 days) against the full-period P95.
+
+A window length is *stable* when no window of that length moves any neighbourhood's
+threshold by more than the tolerance. The shortest stable length is recommended. A
+length with fewer than two windows cannot show stability and is not judged.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+
+PERCENTILE = 95.0
+WINDOW_DAYS = (30, 60, 90, 180, 365)
+STEP_DAYS = 30  # a new window starts this many days after the previous one
+TOLERANCE_PCT = 5.0  # largest acceptable move of the threshold, as a percent of the full-period value
+REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
+
+
+def _clean(demand: pd.DataFrame) -> pd.DataFrame:
+    missing = [c for c in REQUIRED if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
+    frame = demand[list(REQUIRED)].dropna().copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    return frame.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
+
+
+def reference_thresholds(demand: pd.DataFrame, percentile: float = PERCENTILE) -> pd.Series:
+    """P95 of each neighbourhood over the whole period: the value the others are compared with."""
+    frame = _clean(demand)
+    return (
+        frame.groupby("neighbourhood_id")["demand_kwh"].quantile(percentile / 100.0).rename("reference_kwh")
+    )
