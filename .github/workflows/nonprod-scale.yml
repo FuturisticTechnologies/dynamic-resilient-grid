@@ -57,3 +57,18 @@ jobs:
           if [[ "$ACTION" == "down" ]]; then MIN=0; else MIN=1; fi
           az containerapp update -n "$APP" -g "$RG" \
             --min-replicas "$MIN" --max-replicas 1 --only-show-errors
+
+      - name: Report the replica settings
+        if: ${{ always() }}
+        env:
+          ENV_NAME: ${{ matrix.env }}
+        run: |
+          SCALE=$(az containerapp show -n "ca-drg-$ENV_NAME-dash" -g "rg-drg-$ENV_NAME" \
+            --query properties.template.scale -o json --only-show-errors)
+          {
+            echo "### Non-production scale ($ENV_NAME)"
+            echo ""
+            echo '```json'
+            echo "$SCALE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
