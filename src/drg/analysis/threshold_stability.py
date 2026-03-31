@@ -26,6 +26,9 @@ PERCENTILE = 95.0
 WINDOW_DAYS = (30, 60, 90, 180, 365)
 STEP_DAYS = 30  # a new window starts this many days after the previous one
 TOLERANCE_PCT = 5.0  # largest acceptable move of the threshold, as a percent of the full-period value
+PERIODS_PER_DAY = 48
+MIN_WINDOW_COVERAGE = 0.9  # a window with less than this share of its half-hours is skipped
+MIN_WINDOWS_TO_JUDGE = 2  # a length with fewer windows cannot show whether the threshold is stable
 REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
 
 
@@ -78,6 +81,9 @@ def window_thresholds(
         start, last = values.index.min(), values.index.max()
         while start + window <= last + pd.Timedelta(minutes=30):
             chunk = values[(values.index >= start) & (values.index < start + window)]
+            if len(chunk) < MIN_WINDOW_COVERAGE * window_days * PERIODS_PER_DAY:
+                start += step
+                continue
             rows.append(
                 {
                     "neighbourhood_id": nid,
