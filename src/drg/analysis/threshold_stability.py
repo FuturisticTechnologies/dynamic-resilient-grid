@@ -62,3 +62,41 @@ def yearly_thresholds(demand: pd.DataFrame, percentile: float = PERCENTILE) -> p
     previous = table.groupby("neighbourhood_id")["p95_kwh"].shift()
     table["change_pct"] = 100.0 * (table["p95_kwh"] / previous - 1.0)
     return table
+
+
+def window_thresholds(
+    demand: pd.DataFrame,
+    window_days: int,
+    step_days: int = STEP_DAYS,
+    percentile: float = PERCENTILE,
+) -> pd.DataFrame:
+    """P95 of every window of ``window_days`` days, starting every ``step_days`` days."""
+    rows = []
+    window, step = pd.Timedelta(days=window_days), pd.Timedelta(days=step_days)
+    for nid, part in _clean(demand).groupby("neighbourhood_id"):
+        values = part.set_index("timestamp")["demand_kwh"]
+        start, last = values.index.min(), values.index.max()
+        while start + window <= last + pd.Timedelta(minutes=30):
+            chunk = values[(values.index >= start) & (values.index < start + window)]
+            rows.append(
+                {
+                    "neighbourhood_id": nid,
+                    "window_days": window_days,
+                    "start": start,
+                    "n": len(chunk),
+                    "p95_kwh": chunk.quantile(percentile / 100.0),
+                }
+            )
+            start += step
+    return pd.DataFrame(rows, columns=["neighbourhood_id", "window_days", "start", "n", "p95_kwh"])
+
+
+def all_windows(
+    demand: pd.DataFrame,
+    window_lengths: tuple[int, ...] = WINDOW_DAYS,
+    step_days: int = STEP_DAYS,
+    percentile: float = PERCENTILE,
+) -> pd.DataFrame:
+    """Thresholds for every window of every length."""
+    parts = [window_thresholds(demand, days, step_days, percentile) for days in window_lengths]
+    return pd.concat(parts, ignore_index=True)
