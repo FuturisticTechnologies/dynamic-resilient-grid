@@ -143,3 +143,15 @@ def recommend_window(stability: pd.DataFrame, tolerance_pct: float = TOLERANCE_P
         "worst_deviation_pct": float(stable.loc[shortest]),
         "reason": f"{shortest} days is the shortest window that stays within {tolerance_pct:g}% everywhere",
     }
+
+
+def recommend_per_neighbourhood(
+    stability: pd.DataFrame, tolerance_pct: float = TOLERANCE_PCT
+) -> pd.DataFrame:
+    """Shortest stable window for each neighbourhood on its own (empty where none is stable)."""
+    rows = []
+    for nid, part in stability.groupby("neighbourhood_id"):
+        stable = part[part["max_abs_dev_pct"] <= tolerance_pct]
+        shortest = int(stable["window_days"].min()) if len(stable) else None
+        rows.append({"neighbourhood_id": nid, "shortest_stable_window_days": shortest})
+    return pd.DataFrame(rows)
