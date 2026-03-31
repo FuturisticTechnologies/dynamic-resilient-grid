@@ -44,3 +44,21 @@ def reference_thresholds(demand: pd.DataFrame, percentile: float = PERCENTILE) -
     return (
         frame.groupby("neighbourhood_id")["demand_kwh"].quantile(percentile / 100.0).rename("reference_kwh")
     )
+
+
+def yearly_thresholds(demand: pd.DataFrame, percentile: float = PERCENTILE) -> pd.DataFrame:
+    """P95 per neighbourhood and year, its distance from the reference and the change on the year before."""
+    frame = _clean(demand)
+    frame["year"] = frame["timestamp"].dt.year
+    frame["date"] = frame["timestamp"].dt.normalize()
+    table = (
+        frame.groupby(["neighbourhood_id", "year"])
+        .agg(days=("date", "nunique"), p95_kwh=("demand_kwh", lambda s: s.quantile(percentile / 100.0)))
+        .reset_index()
+    )
+    reference = reference_thresholds(demand, percentile)
+    table["reference_kwh"] = table["neighbourhood_id"].map(reference)
+    table["deviation_pct"] = 100.0 * (table["p95_kwh"] - table["reference_kwh"]) / table["reference_kwh"]
+    previous = table.groupby("neighbourhood_id")["p95_kwh"].shift()
+    table["change_pct"] = 100.0 * (table["p95_kwh"] / previous - 1.0)
+    return table
