@@ -155,3 +155,30 @@ def recommend_per_neighbourhood(
         shortest = int(stable["window_days"].min()) if len(stable) else None
         rows.append({"neighbourhood_id": nid, "shortest_stable_window_days": shortest})
     return pd.DataFrame(rows)
+
+
+def write_stability_report(
+    demand: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    tolerance_pct: float = TOLERANCE_PCT,
+    window_lengths: tuple[int, ...] = WINDOW_DAYS,
+) -> dict[str, Any]:
+    """Write the yearly and window tables and add the recommendation to ``run_report.json``."""
+    reference = reference_thresholds(demand)
+    yearly = yearly_thresholds(demand)
+    stability = stability_table(all_windows(demand, window_lengths), reference)
+    recommendation = recommend_window(stability, tolerance_pct)
+    per_site = recommend_per_neighbourhood(stability, tolerance_pct)
+    write_report_table(yearly, report_dir, "p95_stability_by_year")
+    write_report_table(stability, report_dir, "p95_stability_by_window")
+    write_report_table(per_site, report_dir, "p95_window_per_neighbourhood")
+    summary = {
+        "reference_p95_kwh": reference.round(4).to_dict(),
+        "largest_year_deviation_pct": float(yearly["deviation_pct"].abs().max()),
+        "recommendation": recommendation,
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(target, "p95_stability", summary, data_period(_clean(demand)))
+    return {"yearly": yearly, "stability": stability, "recommendation": recommendation, "per_site": per_site}
