@@ -39,3 +39,21 @@ def _two_sites(**kwargs) -> pd.DataFrame:
         neighbourhood_id="N02", demand_kwh=lambda d: d["demand_kwh"] * 1.5
     )
     return pd.concat([first, second], ignore_index=True)
+
+
+def test_reference_is_the_full_period_p95():
+    demand = _demand()
+    assert reference_thresholds(demand)["N01"] == pytest.approx(np.percentile(demand["demand_kwh"], 95))
+
+
+def test_yearly_thresholds_deviate_little_when_each_year_is_a_full_cycle():
+    yearly = yearly_thresholds(_demand())
+    assert yearly["year"].tolist() == [2012, 2013, 2014]
+    assert yearly["deviation_pct"].abs().max() < 2.0
+    assert yearly["full_year"].all()
+
+
+def test_yearly_change_is_only_between_complete_years():
+    yearly = yearly_thresholds(_demand(years=2).iloc[:-17000]).set_index("year")  # 2013 is cut short
+    assert not bool(yearly.loc[2013, "full_year"])
+    assert pd.isna(yearly.loc[2013, "change_pct"])
