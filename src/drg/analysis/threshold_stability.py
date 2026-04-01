@@ -194,3 +194,16 @@ def write_stability_report(
     target = run_report or Path(report_dir) / "run_report.json"
     update_run_report(target, "p95_stability", summary, data_period(_clean(demand)))
     return {"yearly": yearly, "stability": stability, "recommendation": recommendation, "per_site": per_site}
+
+
+def baseline_assessment(recommendation: dict[str, Any], baseline_days: int) -> str:
+    """One sentence on whether the baseline window in use is at least the recommended length."""
+    window = recommendation.get("window_days")
+    if window is None:
+        return "no stable window length was found, so the baseline in use cannot be confirmed as long enough"
+    if baseline_days >= window:
+        return f"the baseline of {baseline_days} days is at least the recommended {window} days"
+    return (
+        f"the baseline of {baseline_days} days is shorter than the recommended {window} days; thresholds "
+        f"may move by more than {recommendation['tolerance_pct']:g}%"
+    )
