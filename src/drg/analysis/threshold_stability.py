@@ -27,6 +27,7 @@ WINDOW_DAYS = (30, 60, 90, 180, 365)
 STEP_DAYS = 30  # a new window starts this many days after the previous one
 TOLERANCE_PCT = 5.0  # largest acceptable move of the threshold, as a percent of the full-period value
 PERIODS_PER_DAY = 48
+MIN_DAYS_PER_YEAR = 330  # a calendar year with fewer days is shown but not compared
 MIN_WINDOW_COVERAGE = 0.9  # a window with less than this share of its half-hours is skipped
 MIN_WINDOWS_TO_JUDGE = 2  # a length with fewer windows cannot show whether the threshold is stable
 REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
@@ -62,8 +63,12 @@ def yearly_thresholds(demand: pd.DataFrame, percentile: float = PERCENTILE) -> p
     reference = reference_thresholds(demand, percentile)
     table["reference_kwh"] = table["neighbourhood_id"].map(reference)
     table["deviation_pct"] = 100.0 * (table["p95_kwh"] - table["reference_kwh"]) / table["reference_kwh"]
+    table["full_year"] = table["days"] >= MIN_DAYS_PER_YEAR
     previous = table.groupby("neighbourhood_id")["p95_kwh"].shift()
-    table["change_pct"] = 100.0 * (table["p95_kwh"] / previous - 1.0)
+    previous_full = table.groupby("neighbourhood_id")["full_year"].shift().fillna(False).astype(bool)
+    table["change_pct"] = (100.0 * (table["p95_kwh"] / previous - 1.0)).where(
+        table["full_year"] & previous_full
+    )
     return table
 
 
