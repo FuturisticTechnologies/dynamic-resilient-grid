@@ -57,3 +57,22 @@ def test_yearly_change_is_only_between_complete_years():
     yearly = yearly_thresholds(_demand(years=2).iloc[:-17000]).set_index("year")  # 2013 is cut short
     assert not bool(yearly.loc[2013, "full_year"])
     assert pd.isna(yearly.loc[2013, "change_pct"])
+
+
+def test_windows_start_every_step_and_must_fit_inside_the_data():
+    windows = window_thresholds(_demand(), 365)
+    assert windows["window_days"].eq(365).all()
+    assert windows["start"].diff().dropna().eq(pd.Timedelta(days=30)).all()
+    assert len(windows) == 25  # starts at day 0, 30, ..., 720 of 1095
+
+
+def test_a_window_with_gaps_is_skipped():
+    demand = _demand(years=1)
+    demand = demand[~((demand["timestamp"] >= "2012-02-01") & (demand["timestamp"] < "2012-02-20"))]
+    windows = window_thresholds(demand, 30)
+    assert not windows["start"].between("2012-01-05", "2012-02-19").any()
+
+
+def test_all_windows_covers_every_length():
+    windows = all_windows(_demand(), (30, 90))
+    assert sorted(windows["window_days"].unique()) == [30, 90]
