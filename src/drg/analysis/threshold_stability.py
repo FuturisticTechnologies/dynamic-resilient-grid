@@ -176,6 +176,7 @@ def write_stability_report(
     run_report: str | Path | None = None,
     tolerance_pct: float = TOLERANCE_PCT,
     window_lengths: tuple[int, ...] = WINDOW_DAYS,
+    baseline_days: int | None = None,
 ) -> dict[str, Any]:
     """Write the yearly and window tables and add the recommendation to ``run_report.json``."""
     reference = reference_thresholds(demand)
@@ -190,6 +191,7 @@ def write_stability_report(
         "reference_p95_kwh": reference.round(4).to_dict(),
         "largest_year_deviation_pct": float(yearly["deviation_pct"].abs().max()),
         "recommendation": recommendation,
+        "baseline_assessment": baseline_assessment(recommendation, baseline_days) if baseline_days else None,
     }
     target = run_report or Path(report_dir) / "run_report.json"
     update_run_report(target, "p95_stability", summary, data_period(_clean(demand)))
