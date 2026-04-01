@@ -126,12 +126,13 @@ def stability_table(windows: pd.DataFrame, reference: pd.Series) -> pd.DataFrame
         .reset_index()
     )
     table["spread_pct"] = 100.0 * (table["max_p95_kwh"] - table["min_p95_kwh"]) / table["reference_kwh"]
+    table["judged"] = table["n_windows"] >= MIN_WINDOWS_TO_JUDGE
     return table
 
 
 def recommend_window(stability: pd.DataFrame, tolerance_pct: float = TOLERANCE_PCT) -> dict[str, Any]:
     """The shortest window length that keeps every neighbourhood's threshold within the tolerance."""
-    worst = stability.groupby("window_days")["max_abs_dev_pct"].max()
+    worst = stability[stability["judged"]].groupby("window_days")["max_abs_dev_pct"].max()
     stable = worst[worst <= tolerance_pct]
     if stable.empty:
         return {
@@ -157,7 +158,7 @@ def recommend_per_neighbourhood(
     """Shortest stable window for each neighbourhood on its own (empty where none is stable)."""
     rows = []
     for nid, part in stability.groupby("neighbourhood_id"):
-        stable = part[part["max_abs_dev_pct"] <= tolerance_pct]
+        stable = part[part["judged"] & (part["max_abs_dev_pct"] <= tolerance_pct)]
         shortest = int(stable["window_days"].min()) if len(stable) else None
         rows.append({"neighbourhood_id": nid, "shortest_stable_window_days": shortest})
     return pd.DataFrame(rows)
