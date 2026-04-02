@@ -129,3 +129,10 @@ def test_report_gives_the_recommendation_and_the_dates(tmp_path):
 def test_missing_columns_are_reported():
     with pytest.raises(ValueError, match="demand_kwh"):
         reference_thresholds(_demand().drop(columns=["demand_kwh"]))
+
+
+def test_baseline_assessment_compares_the_baseline_with_the_recommended_window():
+    recommendation = {"window_days": 365, "tolerance_pct": 5.0}
+    assert "at least the recommended 365" in baseline_assessment(recommendation, 730)
+    assert "shorter than the recommended 365" in baseline_assessment(recommendation, 90)
+    assert "cannot be confirmed" in baseline_assessment({"window_days": None, "tolerance_pct": 5.0}, 730)
