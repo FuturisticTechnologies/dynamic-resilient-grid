@@ -76,3 +76,23 @@ def test_a_window_with_gaps_is_skipped():
 def test_all_windows_covers_every_length():
     windows = all_windows(_demand(), (30, 90))
     assert sorted(windows["window_days"].unique()) == [30, 90]
+
+
+def test_short_windows_move_the_threshold_far_more_than_year_long_windows():
+    demand = _demand()
+    stability = stability_table(all_windows(demand, (30, 365)), reference_thresholds(demand)).set_index(
+        "window_days"
+    )
+    assert stability.loc[30, "max_abs_dev_pct"] > 15.0
+    assert stability.loc[365, "max_abs_dev_pct"] < 3.0
+    assert stability.loc[30, "spread_pct"] > stability.loc[365, "spread_pct"]
+
+
+def test_a_length_with_one_window_is_not_judged():
+    demand = _demand(years=1)
+    stability = stability_table(all_windows(demand, (30, 365)), reference_thresholds(demand)).set_index(
+        "window_days"
+    )
+    assert stability.loc[365, "n_windows"] == 1
+    assert not bool(stability.loc[365, "judged"])
+    assert bool(stability.loc[30, "judged"])
