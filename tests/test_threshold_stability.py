@@ -114,3 +114,18 @@ def test_no_window_is_stable_when_demand_grows_quickly():
     recommendation = recommend_window(stability, tolerance_pct=5.0)
     assert recommendation["window_days"] is None
     assert "trend" in recommendation["reason"]
+
+
+def test_report_gives_the_recommendation_and_the_dates(tmp_path):
+    result = write_stability_report(_demand(), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["p95_stability"]
+    assert section["recommendation"]["window_days"] == 365
+    assert section["data_period"] == {"start": "2012-01-01", "end": "2014-12-30"}
+    assert set(section["reference_p95_kwh"]) == {"N01"}
+    assert (tmp_path / "p95_stability_by_window.csv").exists()
+    assert len(result["yearly"]) == 3
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="demand_kwh"):
+        reference_thresholds(_demand().drop(columns=["demand_kwh"]))
