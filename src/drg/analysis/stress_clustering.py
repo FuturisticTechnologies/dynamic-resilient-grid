@@ -1,0 +1,48 @@
+"""Stress event duration and clustering analysis (DRG-226).
+
+Stress events (``drg.stress.detection.stress_events``) are examined for
+
+* **length** -- how long events last, in classes from up to an hour to over three hours;
+* **proximity** -- the time between one event and the next, and *clusters*: events with
+  no more than ``CLUSTER_GAP_HOURS`` between them form one cluster;
+* **when they happen** -- the share of events by season, weekday and outdoor temperature;
+* **scenarios** -- the same measures for the baseline and for each scenario, side by side.
+
+Scenario events are found against the *baseline* threshold, as in the stress analysis, so a
+scenario that raises demand raises the number and length of events.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.peak_timing import SEASON_BY_MONTH
+from drg.analysis.report_io import update_run_report, write_report_table
+from drg.stress.detection import StressThresholds, detect_stress, stress_events
+
+HOURS_PER_PERIOD = 0.5
+CLUSTER_GAP_HOURS = 24.0  # events closer together than this belong to the same cluster
+LENGTH_BINS = (0.0, 1.0, 2.0, 3.0, np.inf)
+LENGTH_LABELS = ("up to 1 h", "1-2 h", "2-3 h", "over 3 h")
+TEMPERATURE_BINS = (-np.inf, 0.0, 5.0, 10.0, 15.0, np.inf)
+TEMPERATURE_LABELS = ("below 0 C", "0-5 C", "5-10 C", "10-15 C", "15 C and above")
+REQUIRED = ("neighbourhood_id", "start", "end", "duration_hours")
+
+
+def prepare_events(events: pd.DataFrame) -> pd.DataFrame:
+    """Sorted copy with the season and weekday of each event's start."""
+    missing = [c for c in REQUIRED if c not in events.columns]
+    if missing:
+        raise ValueError(f"events table is missing {missing}")
+    frame = events.copy()
+    frame["start"] = pd.to_datetime(frame["start"])
+    frame["end"] = pd.to_datetime(frame["end"])
+    frame["season"] = frame["start"].dt.month.map(SEASON_BY_MONTH)
+    frame["weekday"] = frame["start"].dt.day_name()
+    frame["is_weekend"] = frame["start"].dt.dayofweek >= 5
+    return frame.sort_values(["neighbourhood_id", "start"]).reset_index(drop=True)
