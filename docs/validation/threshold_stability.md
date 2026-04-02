@@ -47,3 +47,10 @@ be read alongside.
 `p95_window_per_neighbourhood.csv` and a `p95_stability` section in
 `run_report.json` (reference thresholds, largest yearly deviation, recommendation,
 dates of the data).
+## Use in the stress analysis
+
+The stress threshold is estimated on a fixed baseline window and then held. If the
+recommended window is shorter than the baseline in use, the baseline can be shortened
+without moving thresholds by more than the tolerance; if it is longer, the baseline
+in use is shorter than the evidence supports and stress frequencies inherit that
+uncertainty. Quote the tolerance whenever a stress frequency is compared across runs.
