@@ -136,3 +136,12 @@ def test_baseline_assessment_compares_the_baseline_with_the_recommended_window()
     assert "at least the recommended 365" in baseline_assessment(recommendation, 730)
     assert "shorter than the recommended 365" in baseline_assessment(recommendation, 90)
     assert "cannot be confirmed" in baseline_assessment({"window_days": None, "tolerance_pct": 5.0}, 730)
+
+
+def test_report_carries_the_baseline_assessment_when_a_baseline_is_given(tmp_path):
+    write_stability_report(_demand(), tmp_path, baseline_days=90)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["p95_stability"]
+    assert "shorter than the recommended 365" in section["baseline_assessment"]
+    write_stability_report(_demand(), tmp_path)
+    again = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["p95_stability"]
+    assert again["baseline_assessment"] is None
