@@ -96,3 +96,21 @@ def test_a_length_with_one_window_is_not_judged():
     assert stability.loc[365, "n_windows"] == 1
     assert not bool(stability.loc[365, "judged"])
     assert bool(stability.loc[30, "judged"])
+
+
+def test_the_year_long_window_is_the_shortest_stable_one_for_a_seasonal_series():
+    demand = _two_sites()
+    stability = stability_table(all_windows(demand), reference_thresholds(demand))
+    recommendation = recommend_window(stability, tolerance_pct=5.0)
+    assert recommendation["window_days"] == 365
+    assert recommendation["worst_deviation_pct"] <= 5.0
+    per_site = recommend_per_neighbourhood(stability, 5.0).set_index("neighbourhood_id")
+    assert per_site["shortest_stable_window_days"].tolist() == [365, 365]
+
+
+def test_no_window_is_stable_when_demand_grows_quickly():
+    demand = _demand(growth_per_year=0.4)
+    stability = stability_table(all_windows(demand), reference_thresholds(demand))
+    recommendation = recommend_window(stability, tolerance_pct=5.0)
+    assert recommendation["window_days"] is None
+    assert "trend" in recommendation["reason"]
