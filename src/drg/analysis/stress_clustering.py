@@ -117,3 +117,17 @@ def clustering_summary(events: pd.DataFrame, cluster_gap_hours: float = CLUSTER_
             }
         )
     return pd.DataFrame(rows)
+
+
+def attach_temperature(events: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFrame:
+    """Add the temperature at (or just before) each event's start and its band."""
+    frame = prepare_events(events)
+    series = weather[["timestamp", "temperature_c"]].copy()
+    series["timestamp"] = pd.to_datetime(series["timestamp"])
+    merged = pd.merge_asof(
+        frame.sort_values("start"), series.sort_values("timestamp"), left_on="start", right_on="timestamp"
+    ).drop(columns="timestamp")
+    merged["temperature_band"] = pd.cut(
+        merged["temperature_c"], bins=list(TEMPERATURE_BINS), labels=list(TEMPERATURE_LABELS), right=False
+    )
+    return merged.sort_values(["neighbourhood_id", "start"]).reset_index(drop=True)
