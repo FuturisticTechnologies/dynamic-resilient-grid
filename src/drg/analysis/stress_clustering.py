@@ -162,3 +162,41 @@ def scenario_events(
         flagged = detect_stress(frame.assign(demand_kwh=frame[column]), dict(thresholds))
         out[name] = stress_events(flagged, min_periods=min_periods)
     return out
+
+
+def compare_scenarios(
+    events_by_scenario: Mapping[str, pd.DataFrame], baseline: str = "baseline"
+) -> pd.DataFrame:
+    """One row per scenario with the length and clustering measures and the change from the baseline."""
+    if baseline not in events_by_scenario:
+        raise ValueError(f"the baseline scenario {baseline!r} is not among the events supplied")
+    rows = []
+    for name, events in events_by_scenario.items():
+        if events.empty:
+            rows.append({"scenario": name, "n_events": 0})
+            continue
+        frame = prepare_events(events)
+        clusters = clustering_summary(events)
+        total = int(clusters["n_events"].sum())
+        rows.append(
+            {
+                "scenario": name,
+                "n_events": total,
+                "mean_hours": float(frame["duration_hours"].mean()),
+                "max_hours": float(frame["duration_hours"].max()),
+                "n_clusters": int(clusters["n_clusters"].sum()),
+                "share_in_clusters": float(
+                    (clusters["share_in_clusters"] * clusters["n_events"]).sum() / total
+                ),
+                "winter_share_pct": float(100.0 * (frame["season"] == "winter").mean()),
+                "weekend_share_pct": float(100.0 * frame["is_weekend"].mean()),
+            }
+        )
+    table = pd.DataFrame(rows).set_index("scenario")
+    reference = table.loc[baseline]
+    table["events_vs_baseline_x"] = (
+        table["n_events"] / reference["n_events"] if reference["n_events"] else np.nan
+    )
+    table["mean_hours_change"] = table["mean_hours"] - reference["mean_hours"]
+    table["cluster_share_change_pp"] = 100.0 * (table["share_in_clusters"] - reference["share_in_clusters"])
+    return table.reset_index()
