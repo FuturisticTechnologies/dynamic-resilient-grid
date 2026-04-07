@@ -147,6 +147,8 @@ def profile_by(events: pd.DataFrame, column: str) -> pd.DataFrame:
         counts = counts.reindex(["winter", "spring", "summer", "autumn"], fill_value=0)
     table = counts.rename_axis(column).rename("n_events").reset_index()
     table["share_pct"] = 100.0 * table["n_events"] / max(int(table["n_events"].sum()), 1)
+    if column == "weekday":
+        table["even_share_pct"] = 100.0 / 7.0
     return table
 
 
