@@ -46,3 +46,24 @@ def prepare_events(events: pd.DataFrame) -> pd.DataFrame:
     frame["weekday"] = frame["start"].dt.day_name()
     frame["is_weekend"] = frame["start"].dt.dayofweek >= 5
     return frame.sort_values(["neighbourhood_id", "start"]).reset_index(drop=True)
+
+
+def duration_table(events: pd.DataFrame) -> pd.DataFrame:
+    """Per neighbourhood: number of events, mean, median and longest length, and the count in each class."""
+    frame = prepare_events(events)
+    frame["length_class"] = pd.cut(
+        frame["duration_hours"], bins=list(LENGTH_BINS), labels=list(LENGTH_LABELS)
+    )
+    grouped = frame.groupby("neighbourhood_id")["duration_hours"]
+    table = pd.DataFrame(
+        {
+            "n_events": grouped.size(),
+            "mean_hours": grouped.mean(),
+            "median_hours": grouped.median(),
+            "max_hours": grouped.max(),
+        }
+    )
+    classes = pd.crosstab(frame["neighbourhood_id"], frame["length_class"]).reindex(
+        columns=list(LENGTH_LABELS), fill_value=0
+    )
+    return table.join(classes).reset_index()
