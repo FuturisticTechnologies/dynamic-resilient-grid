@@ -131,3 +131,19 @@ def attach_temperature(events: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFr
         merged["temperature_c"], bins=list(TEMPERATURE_BINS), labels=list(TEMPERATURE_LABELS), right=False
     )
     return merged.sort_values(["neighbourhood_id", "start"]).reset_index(drop=True)
+
+
+def profile_by(events: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Events and their share for each value of ``column`` (``season``, ``weekday`` or ``temperature_band``)."""
+    frame = events if column in events.columns else prepare_events(events)
+    counts = frame[column].value_counts()
+    if column == "temperature_band":
+        counts = counts.reindex(list(TEMPERATURE_LABELS), fill_value=0)
+    elif column == "weekday":
+        order = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+        counts = counts.reindex(order, fill_value=0)
+    elif column == "season":
+        counts = counts.reindex(["winter", "spring", "summer", "autumn"], fill_value=0)
+    table = counts.rename_axis(column).rename("n_events").reset_index()
+    table["share_pct"] = 100.0 * table["n_events"] / max(int(table["n_events"].sum()), 1)
+    return table
