@@ -67,3 +67,13 @@ def duration_table(events: pd.DataFrame) -> pd.DataFrame:
         columns=list(LENGTH_LABELS), fill_value=0
     )
     return table.join(classes).reset_index()
+
+
+def add_gaps_and_clusters(events: pd.DataFrame, cluster_gap_hours: float = CLUSTER_GAP_HOURS) -> pd.DataFrame:
+    """Add the gap since the previous event of the same neighbourhood and a cluster number."""
+    frame = prepare_events(events)
+    previous_end = frame.groupby("neighbourhood_id")["end"].shift()
+    frame["gap_hours"] = (frame["start"] - previous_end).dt.total_seconds() / 3600.0
+    starts_cluster = (frame["gap_hours"].isna() | (frame["gap_hours"] > cluster_gap_hours)).astype(int)
+    frame["cluster_id"] = starts_cluster.groupby(frame["neighbourhood_id"]).cumsum()
+    return frame
