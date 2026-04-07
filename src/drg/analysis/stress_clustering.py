@@ -94,3 +94,26 @@ def cluster_table(events: pd.DataFrame, cluster_gap_hours: float = CLUSTER_GAP_H
     )
     table["span_hours"] = (table["end"] - table["start"]).dt.total_seconds() / 3600.0 + HOURS_PER_PERIOD
     return table
+
+
+def clustering_summary(events: pd.DataFrame, cluster_gap_hours: float = CLUSTER_GAP_HOURS) -> pd.DataFrame:
+    """Events, clusters, share of events in a cluster of two or more, and the typical gap."""
+    frame = add_gaps_and_clusters(events, cluster_gap_hours)
+    clusters = cluster_table(events, cluster_gap_hours)
+    rows = []
+    for nid, part in clusters.groupby("neighbourhood_id"):
+        n_events = int(part["n_events"].sum())
+        in_clusters = int(part.loc[part["n_events"] >= 2, "n_events"].sum())
+        gaps = frame.loc[frame["neighbourhood_id"] == nid, "gap_hours"].dropna()
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "n_events": n_events,
+                "n_clusters": int(len(part)),
+                "mean_events_per_cluster": n_events / len(part),
+                "share_in_clusters": in_clusters / n_events,
+                "largest_cluster_events": int(part["n_events"].max()),
+                "median_gap_hours": float(gaps.median()) if len(gaps) else float("nan"),
+            }
+        )
+    return pd.DataFrame(rows)
