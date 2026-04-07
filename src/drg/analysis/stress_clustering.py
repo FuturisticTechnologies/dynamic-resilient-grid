@@ -77,3 +77,20 @@ def add_gaps_and_clusters(events: pd.DataFrame, cluster_gap_hours: float = CLUST
     starts_cluster = (frame["gap_hours"].isna() | (frame["gap_hours"] > cluster_gap_hours)).astype(int)
     frame["cluster_id"] = starts_cluster.groupby(frame["neighbourhood_id"]).cumsum()
     return frame
+
+
+def cluster_table(events: pd.DataFrame, cluster_gap_hours: float = CLUSTER_GAP_HOURS) -> pd.DataFrame:
+    """Events, span and stress hours of each cluster."""
+    frame = add_gaps_and_clusters(events, cluster_gap_hours)
+    table = (
+        frame.groupby(["neighbourhood_id", "cluster_id"])
+        .agg(
+            n_events=("start", "size"),
+            start=("start", "min"),
+            end=("end", "max"),
+            stress_hours=("duration_hours", "sum"),
+        )
+        .reset_index()
+    )
+    table["span_hours"] = (table["end"] - table["start"]).dt.total_seconds() / 3600.0 + HOURS_PER_PERIOD
+    return table
