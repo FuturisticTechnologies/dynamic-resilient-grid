@@ -147,3 +147,18 @@ def profile_by(events: pd.DataFrame, column: str) -> pd.DataFrame:
     table = counts.rename_axis(column).rename("n_events").reset_index()
     table["share_pct"] = 100.0 * table["n_events"] / max(int(table["n_events"].sum()), 1)
     return table
+
+
+def scenario_events(
+    frame: pd.DataFrame,
+    thresholds: Mapping[str, StressThresholds],
+    columns: Mapping[str, str] | None = None,
+    min_periods: int = 2,
+) -> dict[str, pd.DataFrame]:
+    """Stress events for each demand column of a scenario table, all against the same thresholds."""
+    columns = columns or {"baseline": "base_kwh", "electrified": "electrified_kwh"}
+    out = {}
+    for name, column in columns.items():
+        flagged = detect_stress(frame.assign(demand_kwh=frame[column]), dict(thresholds))
+        out[name] = stress_events(flagged, min_periods=min_periods)
+    return out
