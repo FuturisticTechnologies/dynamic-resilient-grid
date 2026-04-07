@@ -200,3 +200,34 @@ def compare_scenarios(
     table["mean_hours_change"] = table["mean_hours"] - reference["mean_hours"]
     table["cluster_share_change_pp"] = 100.0 * (table["share_in_clusters"] - reference["share_in_clusters"])
     return table.reset_index()
+
+
+def write_clustering_report(
+    events_by_scenario: Mapping[str, pd.DataFrame],
+    report_dir: str | Path,
+    *,
+    weather: pd.DataFrame | None = None,
+    run_report: str | Path | None = None,
+    baseline: str = "baseline",
+) -> dict[str, Any]:
+    """Write the baseline tables and the scenario comparison; add a summary to ``run_report.json``."""
+    base = events_by_scenario[baseline]
+    comparison = compare_scenarios(events_by_scenario, baseline)
+    durations, clusters = duration_table(base), clustering_summary(base)
+    base_with_weather = attach_temperature(base, weather) if weather is not None else prepare_events(base)
+    write_report_table(durations, report_dir, "stress_event_durations")
+    write_report_table(clusters, report_dir, "stress_event_clusters")
+    write_report_table(comparison, report_dir, "stress_clustering_by_scenario")
+    for column in ("season", "weekday") + (("temperature_band",) if weather is not None else ()):
+        write_report_table(profile_by(base_with_weather, column), report_dir, f"stress_events_by_{column}")
+    summary = {
+        "baseline_events": int(len(base)),
+        "cluster_gap_hours": CLUSTER_GAP_HOURS,
+        "scenarios": comparison.set_index("scenario")["n_events"].astype(int).to_dict(),
+        "baseline_share_in_clusters": float(clusters["share_in_clusters"].mean()),
+    }
+    period = {"start": base["start"].min().date().isoformat(), "end": base["end"].max().date().isoformat()}
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json", "stress_clustering", summary, period
+    )
+    return {"durations": durations, "clusters": clusters, "comparison": comparison, "summary": summary}
