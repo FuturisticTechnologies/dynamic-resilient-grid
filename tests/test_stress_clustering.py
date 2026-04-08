@@ -149,3 +149,14 @@ def test_comparison_shows_longer_events_and_less_clustering_in_the_scenario():
 def test_comparison_needs_the_baseline():
     with pytest.raises(ValueError, match="baseline"):
         compare_scenarios({"electrified": _events()})
+
+
+def test_report_writes_the_tables_and_a_dated_summary(tmp_path):
+    events = scenario_events(_scenario_frame(), _thresholds())
+    write_clustering_report(events, tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["stress_clustering"]
+    assert section["baseline_events"] == 2
+    assert section["scenarios"] == {"baseline": 2, "electrified": 2}
+    assert section["data_period"] == {"start": "2013-01-07", "end": "2013-01-07"}
+    assert (tmp_path / "stress_events_by_weekday.csv").exists()
+    assert not (tmp_path / "stress_events_by_temperature_band.csv").exists()
