@@ -135,7 +135,7 @@ def attach_temperature(events: pd.DataFrame, weather: pd.DataFrame) -> pd.DataFr
 
 
 def profile_by(events: pd.DataFrame, column: str) -> pd.DataFrame:
-    """Events and their share for each value of ``column`` (``season``, ``weekday`` or ``temperature_band``)."""
+    """Events and their share for each value of ``season``, ``weekday`` or ``temperature_band``."""
     frame = events if column in events.columns else prepare_events(events)
     counts = frame[column].value_counts()
     if column == "temperature_band":
