@@ -66,3 +66,25 @@ def test_duration_table_counts_events_in_each_length_class():
 def test_missing_columns_are_reported():
     with pytest.raises(ValueError, match="duration_hours"):
         prepare_events(_events().drop(columns=["duration_hours"]))
+
+
+def test_gap_is_measured_from_the_end_of_the_last_half_hour():
+    frame = add_gaps_and_clusters(_events()).set_index(["neighbourhood_id", "start"])
+    second = frame.loc[("N01", pd.Timestamp("2013-01-07 20:00"))]
+    assert second["gap_hours"] == pytest.approx(2.0)  # 17:30 + 30 min = 18:00, then 2 h to 20:00
+    assert pd.isna(frame.loc[("N01", pd.Timestamp("2013-01-07 17:00")), "gap_hours"])
+
+
+def test_events_less_than_a_day_apart_share_a_cluster():
+    clusters = cluster_table(_events())
+    n01 = clusters[clusters["neighbourhood_id"] == "N01"]
+    assert n01["n_events"].tolist() == [2, 1, 1]
+    assert n01["span_hours"].iloc[0] == pytest.approx(4.5)  # 17:00 to 21:30
+
+
+def test_summary_gives_the_share_of_events_in_clusters():
+    summary = clustering_summary(_events()).set_index("neighbourhood_id")
+    assert summary.loc["N01", "n_clusters"] == 3
+    assert summary.loc["N01", "share_in_clusters"] == pytest.approx(0.5)
+    assert summary.loc["N01", "largest_cluster_events"] == 2
+    assert summary.loc["N02", "share_in_clusters"] == 0.0
