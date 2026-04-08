@@ -88,3 +88,25 @@ def test_summary_gives_the_share_of_events_in_clusters():
     assert summary.loc["N01", "share_in_clusters"] == pytest.approx(0.5)
     assert summary.loc["N01", "largest_cluster_events"] == 2
     assert summary.loc["N02", "share_in_clusters"] == 0.0
+
+
+def test_season_and_weekday_shares():
+    season = profile_by(_events(), "season").set_index("season")
+    assert season.loc["winter", "n_events"] == 4
+    assert season.loc["summer", "share_pct"] == pytest.approx(20.0)
+    assert season.loc["spring", "n_events"] == 0
+    weekday = profile_by(_events(), "weekday").set_index("weekday")
+    assert weekday.loc["Monday", "n_events"] == 2
+    assert weekday.loc["Saturday", "n_events"] == 0
+    assert weekday["even_share_pct"].iloc[0] == pytest.approx(100 / 7)
+
+
+def test_temperature_at_the_start_of_each_event_gives_its_band():
+    stamps = pd.date_range("2013-01-01", "2013-07-31", freq="30min")
+    weather = pd.DataFrame({"timestamp": stamps, "temperature_c": np.where(stamps.month == 7, 20.0, 3.0)})
+    profile = profile_by(attach_temperature(_events(), weather), "temperature_band").set_index(
+        "temperature_band"
+    )
+    assert profile.loc["0-5 C", "n_events"] == 4
+    assert profile.loc["15 C and above", "n_events"] == 1
+    assert profile.loc["below 0 C", "n_events"] == 0
