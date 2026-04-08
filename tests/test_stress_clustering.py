@@ -110,3 +110,42 @@ def test_temperature_at_the_start_of_each_event_gives_its_band():
     assert profile.loc["0-5 C", "n_events"] == 4
     assert profile.loc["15 C and above", "n_events"] == 1
     assert profile.loc["below 0 C", "n_events"] == 0
+
+
+def _scenario_frame() -> pd.DataFrame:
+    """Four days for N01. Baseline stress at half-hours 20-23 and 30-31 (and a single one at 100);
+    the scenario adds shoulders that join the first two runs and turn the single one into an event."""
+    stamps = pd.date_range("2013-01-07", periods=192, freq="30min")
+    base = np.full(192, 5.0)
+    base[20:24] = 10.0
+    base[30:32] = 10.0
+    base[100] = 10.0
+    electrified = base.copy()
+    electrified[24:30] = 8.0
+    electrified[[98, 99, 101, 102]] = 8.0
+    return pd.DataFrame(
+        {"timestamp": stamps, "neighbourhood_id": "N01", "base_kwh": base, "electrified_kwh": electrified}
+    )
+
+
+def _thresholds() -> dict[str, StressThresholds]:
+    return {"N01": StressThresholds("N01", 95.0, 8.0, 9.0, 5.0, 1.0, 10.0, 192)}
+
+
+def test_scenario_events_use_the_baseline_threshold():
+    events = scenario_events(_scenario_frame(), _thresholds())
+    assert events["baseline"]["duration_periods"].tolist() == [4, 2]
+    assert events["electrified"]["duration_periods"].tolist() == [12, 5]
+
+
+def test_comparison_shows_longer_events_and_less_clustering_in_the_scenario():
+    table = compare_scenarios(scenario_events(_scenario_frame(), _thresholds())).set_index("scenario")
+    assert table.loc["baseline", "share_in_clusters"] == pytest.approx(1.0)
+    assert table.loc["electrified", "share_in_clusters"] == pytest.approx(0.0)
+    assert table.loc["electrified", "mean_hours_change"] == pytest.approx(4.25 - 1.5)
+    assert table.loc["electrified", "events_vs_baseline_x"] == pytest.approx(1.0)
+
+
+def test_comparison_needs_the_baseline():
+    with pytest.raises(ValueError, match="baseline"):
+        compare_scenarios({"electrified": _events()})
