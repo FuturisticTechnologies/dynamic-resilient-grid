@@ -106,3 +106,36 @@ def monotonic_violations(grid: pd.DataFrame, metric: str) -> pd.DataFrame:
         "drop",
     ]
     return pd.DataFrame(rows, columns=columns)
+
+
+def _runs_at(grid: pd.DataFrame, ev: float, hp: float) -> float:
+    """Monte Carlo runs behind a point; infinite when the grid does not record it."""
+    if "monte_carlo_runs" not in grid.columns:
+        return float("inf")
+    rows = grid[np.isclose(grid[EV], ev) & np.isclose(grid[HP], hp)]
+    return float(rows["monte_carlo_runs"].min()) if len(rows) else float("inf")
+
+
+def explain_violation(row: Any, grid: pd.DataFrame) -> tuple[str, str]:
+    """Severity (``within noise`` or ``real``) and the likely cause of one fall."""
+    ev_from, hp_from = (
+        (row.from_level, row.fixed_level) if row.axis == EV else (row.fixed_level, row.from_level)
+    )
+    ev_to, hp_to = (row.to_level, row.fixed_level) if row.axis == EV else (row.fixed_level, row.to_level)
+    runs = min(_runs_at(grid, ev_from, hp_from), _runs_at(grid, ev_to, hp_to))
+    noise = NOISE.get(row.metric, 0.0)
+    if row.drop <= noise:
+        extra = (
+            "one Monte Carlo run per point, so sampling noise is the likely cause"
+            if runs <= 1
+            else ("more runs per point would narrow it")
+        )
+        return (
+            "within noise",
+            f"the fall of {row.drop:.3g} is no larger than the {noise:g} run-to-run noise; {extra}",
+        )
+    return "real", (
+        f"the fall of {row.drop:.3g} exceeds the {noise:g} noise level; likely causes are adoption draws that are "
+        "not nested between points (a lower adoption draws different households) or a threshold that moves "
+        "with the scenario; check the seeds and that thresholds come from the baseline"
+    )
