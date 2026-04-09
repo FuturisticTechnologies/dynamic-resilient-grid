@@ -49,3 +49,11 @@ together, not either alone.
 `stress_clustering_by_scenario.csv`, `stress_events_by_season.csv`,
 `stress_events_by_weekday.csv` (and `stress_events_by_temperature_band.csv` when
 weather is supplied) and a `stress_clustering` section in `run_report.json`.
+## Limits
+
+* The 24 hour cluster gap is a working choice. Try 12 and 48 hours before reading a
+  cluster count as a finding.
+* Events are counted per neighbourhood; a cluster does not mean the neighbourhoods
+  were stressed together. Compare start times across neighbourhoods for that.
+* Temperature is the value at or just before the start of the event, so an event that
+  runs into a warmer afternoon is still placed in the colder band.
