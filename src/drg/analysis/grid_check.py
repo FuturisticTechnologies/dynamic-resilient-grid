@@ -69,3 +69,40 @@ def point_causes(coverage: pd.DataFrame) -> pd.DataFrame:
             causes.append("a metric is empty; the run for this point did not finish")
     problems["cause"] = causes
     return problems.reset_index(drop=True)
+
+
+def monotonic_violations(grid: pd.DataFrame, metric: str) -> pd.DataFrame:
+    """Steps where ``metric`` falls as one adoption rises with the other held fixed."""
+    rows = []
+    for fixed, along in ((HP, EV), (EV, HP)):
+        for level, part in grid.groupby(fixed):
+            part = part.sort_values(along)
+            values, steps = part[metric].to_numpy(dtype=float), part[along].to_numpy(dtype=float)
+            for i in range(len(part) - 1):
+                drop = values[i] - values[i + 1]
+                if drop > TOLERANCE:
+                    rows.append(
+                        {
+                            "metric": metric,
+                            "axis": along,
+                            "fixed_axis": fixed,
+                            "fixed_level": float(level),
+                            "from_level": steps[i],
+                            "to_level": steps[i + 1],
+                            "from_value": values[i],
+                            "to_value": values[i + 1],
+                            "drop": drop,
+                        }
+                    )
+    columns = [
+        "metric",
+        "axis",
+        "fixed_axis",
+        "fixed_level",
+        "from_level",
+        "to_level",
+        "from_value",
+        "to_value",
+        "drop",
+    ]
+    return pd.DataFrame(rows, columns=columns)
