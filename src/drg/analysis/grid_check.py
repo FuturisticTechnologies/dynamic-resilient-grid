@@ -149,3 +149,11 @@ def monotonicity_table(grid: pd.DataFrame, metrics: tuple[str, ...] = METRICS) -
     table["severity"] = [s for s, _ in explained]
     table["cause"] = [c for _, c in explained]
     return table
+
+
+def levels_from_config(cfg: Config) -> tuple[list[float], list[float]]:
+    """EV and heat-pump adoption levels the sweep was configured to cover."""
+    electrification = cfg.electrification
+    ev = [float(x) for x in electrification["ev"]["adoption_levels"]]
+    hp = [float(x) for x in electrification["heat_pump"]["adoption_levels"]]
+    return ev, hp
