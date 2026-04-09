@@ -34,3 +34,20 @@ def expected_points(ev_levels: list[float], hp_levels: list[float]) -> pd.DataFr
     """Every pair of the configured EV and heat-pump levels."""
     pairs = [(float(e), float(h)) for e in ev_levels for h in hp_levels]
     return pd.DataFrame(pairs, columns=[EV, HP])
+
+
+def coverage_check(
+    grid: pd.DataFrame, ev_levels: list[float], hp_levels: list[float], metrics: tuple[str, ...] = METRICS
+) -> pd.DataFrame:
+    """One row per expected point with its row count and status: present, missing or duplicate."""
+    expected = expected_points(ev_levels, hp_levels)
+    counts = grid.groupby([EV, HP]).size().rename("rows").reset_index()
+    empty = grid.assign(_empty=grid[list(metrics)].isna().any(axis=1)).groupby([EV, HP])["_empty"].any()
+    table = expected.merge(counts, on=[EV, HP], how="left").merge(
+        empty.reset_index(), on=[EV, HP], how="left"
+    )
+    table["rows"] = table["rows"].fillna(0).astype(int)
+    table["empty_metric"] = table["_empty"].fillna(False).astype(bool)
+    table = table.drop(columns="_empty")
+    table["status"] = np.select([table["rows"] == 0, table["rows"] > 1], ["missing", "duplicate"], "present")
+    return table
