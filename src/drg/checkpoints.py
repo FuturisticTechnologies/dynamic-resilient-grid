@@ -29,3 +29,25 @@ def config_fingerprint(raw: dict[str, Any], equipment: dict[str, Any] | None) ->
     """Stable hash of the settings that every stage result depends on."""
     payload = json.dumps({"raw": raw, "equipment": equipment}, sort_keys=True, default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+class StageCheckpoints:
+    """Runs pipeline stages and keeps their results on disk for a retry."""
+
+    def __init__(self, directory: Path, fingerprint: str, *, resume: bool) -> None:
+        self.dir = directory
+        self.fingerprint = fingerprint
+        self.resume = resume
+        self.reused: list[str] = []
+        self.rerun: list[str] = []
+        self._completed: list[str] = self._read_completed() if resume else []
+
+    def _read_completed(self) -> list[str]:
+        path = self.dir / MANIFEST
+        if not path.exists():
+            return []
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if manifest.get("fingerprint") != self.fingerprint:
+            log.info("configuration changed since the last run; re-running every stage")
+            return []
+        return list(manifest.get("completed", []))
