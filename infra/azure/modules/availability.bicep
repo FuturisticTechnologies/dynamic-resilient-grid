@@ -22,3 +22,28 @@ var ukLocations = [
   'emea-gb-db3-azr'
   'emea-gb-ldn-azr'
 ]
+
+resource apiTest 'Microsoft.Insights/webtests@2022-06-15' = {
+  name: 'avail-${baseName}-api'
+  location: location
+  tags: union(tags, {
+    'hidden-link:${appInsightsId}': 'Resource'
+  })
+  kind: 'ping'
+  properties: {
+    SyntheticMonitorId: 'avail-${baseName}-api'
+    Name: 'avail-${baseName}-api'
+    Description: 'API /health from UK locations'
+    Enabled: true
+    Frequency: 300
+    Timeout: 30
+    Kind: 'ping'
+    RetryEnabled: true
+    Locations: [for loc in ukLocations: {
+      Id: loc
+    }]
+    Configuration: {
+      WebTest: '<WebTest Name="api-health" Enabled="True" Timeout="30" Proxy="default" Encoding="utf-8"><Items><Request Method="GET" Version="1.1" Url="${apiUrl}/health" ThinkTime="0" Timeout="30" ParseDependentRequests="False" FollowRedirects="True" RecordResult="True" Cache="False" ResponseTimeLimit="0" Encoding="utf-8" ExpectedHttpStatusCode="200" IgnoreHttpStatusCode="False" /></Items></WebTest>'
+    }
+  }
+}
