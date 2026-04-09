@@ -51,3 +51,21 @@ def coverage_check(
     table = table.drop(columns="_empty")
     table["status"] = np.select([table["rows"] == 0, table["rows"] > 1], ["missing", "duplicate"], "present")
     return table
+
+
+def point_causes(coverage: pd.DataFrame) -> pd.DataFrame:
+    """Points that are missing, duplicated or have an empty metric, each with its likely cause."""
+    problems = coverage[(coverage["status"] != "present") | coverage["empty_metric"]].copy()
+    causes = []
+    for row in problems.itertuples(index=False):
+        if row.status == "missing":
+            causes.append(
+                "no precomputed row for this pair; the sweep did not reach it "
+                "(check the sweep log and that the adoption levels match the configuration)"
+            )
+        elif row.status == "duplicate":
+            causes.append(f"{row.rows} rows for one point; the sweep wrote it more than once")
+        else:
+            causes.append("a metric is empty; the run for this point did not finish")
+    problems["cause"] = causes
+    return problems.reset_index(drop=True)
