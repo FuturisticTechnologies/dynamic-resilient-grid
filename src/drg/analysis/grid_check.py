@@ -139,3 +139,13 @@ def explain_violation(row: Any, grid: pd.DataFrame) -> tuple[str, str]:
         "not nested between points (a lower adoption draws different households) or a threshold that moves "
         "with the scenario; check the seeds and that thresholds come from the baseline"
     )
+
+
+def monotonicity_table(grid: pd.DataFrame, metrics: tuple[str, ...] = METRICS) -> pd.DataFrame:
+    """All falls for the given metrics, each with its severity and likely cause."""
+    parts = [monotonic_violations(grid, metric) for metric in metrics]
+    table = pd.concat(parts, ignore_index=True)
+    explained = [explain_violation(row, grid) for row in table.itertuples(index=False)]
+    table["severity"] = [s for s, _ in explained]
+    table["cause"] = [c for _, c in explained]
+    return table
