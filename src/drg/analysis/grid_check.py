@@ -194,3 +194,11 @@ def write_grid_report(
         target, "scenario_grid_check", summary, period or {"start": "not dated", "end": "not dated"}
     )
     return {"coverage": coverage, "problems": problems, "falls": falls, "summary": summary}
+
+
+def unexpected_points(grid: pd.DataFrame, ev_levels: list[float], hp_levels: list[float]) -> pd.DataFrame:
+    """Adoption pairs present in the grid that are not in the configured levels."""
+    expected = expected_points(ev_levels, hp_levels)
+    seen = _rounded(grid)[[EV, HP]].drop_duplicates()
+    merged = seen.merge(expected, on=[EV, HP], how="left", indicator=True)
+    return merged[merged["_merge"] == "left_only"].drop(columns="_merge").reset_index(drop=True)
