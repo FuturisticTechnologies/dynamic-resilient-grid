@@ -48,3 +48,22 @@ def _grid(drop: tuple[float, float] | None = None, changes: dict[str, float] | N
         column = {"peak": "peak_amplification_pct", "stress": "stress_frequency_pct"}[metric]
         grid.loc[np.isclose(grid["ev_adoption"], ev) & np.isclose(grid["hp_adoption"], hp), column] = value
     return grid
+
+
+def test_expected_points_are_every_pair_of_levels():
+    points = expected_points(EV_LEVELS, HP_LEVELS)
+    assert len(points) == 6
+    assert points.iloc[-1].tolist() == [0.4, 0.3]
+
+
+def test_a_complete_grid_has_every_point_present_once():
+    coverage = coverage_check(_grid(), EV_LEVELS, HP_LEVELS)
+    assert coverage["status"].eq("present").all()
+    assert not coverage["empty_metric"].any()
+    assert point_causes(coverage).empty
+
+
+def test_levels_written_with_rounding_error_still_match():
+    grid = _grid()
+    grid["hp_adoption"] = grid["hp_adoption"] + 1e-12
+    assert coverage_check(grid, EV_LEVELS, HP_LEVELS)["status"].eq("present").all()
