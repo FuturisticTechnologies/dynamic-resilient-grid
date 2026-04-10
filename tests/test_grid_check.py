@@ -94,3 +94,14 @@ def test_points_outside_the_configured_levels_are_reported():
     assert unexpected_points(grid, EV_LEVELS, HP_LEVELS)[["ev_adoption", "hp_adoption"]].values.tolist() == [
         [0.9, 0.0]
     ]
+
+
+def test_a_clean_grid_has_no_falls():
+    assert monotonicity_table(_grid()).empty
+    assert monotonic_violations(_grid(), "peak_amplification_pct").empty
+
+
+def test_an_axis_with_one_level_is_not_compared():
+    grid = _grid()
+    one_hp = grid[grid["hp_adoption"] == 0.0]
+    assert monotonic_violations(one_hp, "stress_frequency_pct").empty
