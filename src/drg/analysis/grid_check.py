@@ -30,9 +30,14 @@ TOLERANCE = 1e-9  # a fall smaller than this is rounding, not a fall
 NOISE = {"peak_amplification_pct": 0.5, "stress_frequency_pct": 0.25}
 
 
+def _rounded(grid: pd.DataFrame) -> pd.DataFrame:
+    """Copy with the adoption columns rounded, so a level matches however it was written."""
+    return grid.assign(**{EV: grid[EV].round(6), HP: grid[HP].round(6)})
+
+
 def expected_points(ev_levels: list[float], hp_levels: list[float]) -> pd.DataFrame:
     """Every pair of the configured EV and heat-pump levels."""
-    pairs = [(float(e), float(h)) for e in ev_levels for h in hp_levels]
+    pairs = [(round(float(e), 6), round(float(h), 6)) for e in ev_levels for h in hp_levels]
     return pd.DataFrame(pairs, columns=[EV, HP])
 
 
@@ -41,6 +46,7 @@ def coverage_check(
 ) -> pd.DataFrame:
     """One row per expected point with its row count and status: present, missing or duplicate."""
     expected = expected_points(ev_levels, hp_levels)
+    grid = _rounded(grid)
     counts = grid.groupby([EV, HP]).size().rename("rows").reset_index()
     empty = grid.assign(_empty=grid[list(metrics)].isna().any(axis=1)).groupby([EV, HP])["_empty"].any()
     table = expected.merge(counts, on=[EV, HP], how="left").merge(
