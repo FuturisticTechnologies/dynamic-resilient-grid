@@ -67,3 +67,30 @@ def test_levels_written_with_rounding_error_still_match():
     grid = _grid()
     grid["hp_adoption"] = grid["hp_adoption"] + 1e-12
     assert coverage_check(grid, EV_LEVELS, HP_LEVELS)["status"].eq("present").all()
+
+
+def test_a_missing_point_is_listed_with_its_cause():
+    coverage = coverage_check(_grid(drop=(0.2, 0.3)), EV_LEVELS, HP_LEVELS)
+    problems = point_causes(coverage)
+    assert problems[["ev_adoption", "hp_adoption"]].values.tolist() == [[0.2, 0.3]]
+    assert problems["status"].tolist() == ["missing"]
+    assert "sweep did not reach" in problems["cause"].iloc[0]
+
+
+def test_duplicate_and_empty_points_are_found():
+    grid = pd.concat([_grid(), _grid().iloc[[0]]], ignore_index=True)
+    grid.loc[grid.index[3], "stress_frequency_pct"] = np.nan
+    problems = point_causes(coverage_check(grid, EV_LEVELS, HP_LEVELS)).set_index(
+        ["ev_adoption", "hp_adoption"]
+    )
+    assert problems.loc[(0.0, 0.0), "status"] == "duplicate"
+    assert "2 rows" in problems.loc[(0.0, 0.0), "cause"]
+    assert problems.loc[(0.2, 0.3), "empty_metric"]
+    assert "did not finish" in problems.loc[(0.2, 0.3), "cause"]
+
+
+def test_points_outside_the_configured_levels_are_reported():
+    grid = pd.concat([_grid(), _grid().iloc[[0]].assign(ev_adoption=0.9)], ignore_index=True)
+    assert unexpected_points(grid, EV_LEVELS, HP_LEVELS)[["ev_adoption", "hp_adoption"]].values.tolist() == [
+        [0.9, 0.0]
+    ]
