@@ -157,3 +157,34 @@ def levels_from_config(cfg: Config) -> tuple[list[float], list[float]]:
     ev = [float(x) for x in electrification["ev"]["adoption_levels"]]
     hp = [float(x) for x in electrification["heat_pump"]["adoption_levels"]]
     return ev, hp
+
+
+def write_grid_report(
+    grid: pd.DataFrame,
+    ev_levels: list[float],
+    hp_levels: list[float],
+    report_dir: str | Path,
+    *,
+    run_report: str | Path | None = None,
+    period: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Write the coverage problems and the falls, and add the verdict to ``run_report.json``."""
+    coverage = coverage_check(grid, ev_levels, hp_levels)
+    problems = point_causes(coverage)
+    falls = monotonicity_table(grid)
+    write_report_table(problems, report_dir, "scenario_grid_coverage_problems")
+    write_report_table(falls, report_dir, "scenario_grid_monotonicity")
+    real = falls[falls["severity"] == "real"]
+    summary = {
+        "expected_points": int(len(coverage)),
+        "present_points": int((coverage["status"] == "present").sum()),
+        "problem_points": [[float(e), float(h)] for e, h in zip(problems[EV], problems[HP])],
+        "falls": int(len(falls)),
+        "real_falls": int(len(real)),
+        "passed": bool(problems.empty and real.empty),
+    }
+    target = run_report or Path(report_dir) / "run_report.json"
+    update_run_report(
+        target, "scenario_grid_check", summary, period or {"start": "not dated", "end": "not dated"}
+    )
+    return {"coverage": coverage, "problems": problems, "falls": falls, "summary": summary}
