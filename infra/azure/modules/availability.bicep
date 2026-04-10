@@ -47,3 +47,28 @@ resource apiTest 'Microsoft.Insights/webtests@2022-06-15' = {
     }
   }
 }
+
+resource dashboardTest 'Microsoft.Insights/webtests@2022-06-15' = {
+  name: 'avail-${baseName}-dash'
+  location: location
+  tags: union(tags, {
+    'hidden-link:${appInsightsId}': 'Resource'
+  })
+  kind: 'ping'
+  properties: {
+    SyntheticMonitorId: 'avail-${baseName}-dash'
+    Name: 'avail-${baseName}-dash'
+    Description: 'Dashboard health from UK locations'
+    Enabled: true
+    Frequency: 300
+    Timeout: 30
+    Kind: 'ping'
+    RetryEnabled: true
+    Locations: [for loc in ukLocations: {
+      Id: loc
+    }]
+    Configuration: {
+      WebTest: '<WebTest Name="dashboard-health" Enabled="True" Timeout="30" Proxy="default" Encoding="utf-8"><Items><Request Method="GET" Version="1.1" Url="${dashboardUrl}/_stcore/health" ThinkTime="0" Timeout="30" ParseDependentRequests="False" FollowRedirects="True" RecordResult="True" Cache="False" ResponseTimeLimit="0" Encoding="utf-8" ExpectedHttpStatusCode="200" IgnoreHttpStatusCode="False" /></Items></WebTest>'
+    }
+  }
+}
