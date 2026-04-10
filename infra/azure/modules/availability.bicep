@@ -72,3 +72,42 @@ resource dashboardTest 'Microsoft.Insights/webtests@2022-06-15' = {
     }
   }
 }
+
+// Alert when two or more UK locations fail in the same 5 minute window.
+resource availabilityAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-${baseName}-availability'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'DRG availability: 2 or more UK locations failing'
+    severity: 1
+    enabled: true
+    scopes: [
+      workspaceId
+    ]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT5M'
+    criteria: {
+      allOf: [
+        {
+          query: 'AppAvailabilityResults | where TimeGenerated > ago(5m) and Success == false | summarize FailingLocations = dcount(Location) | where FailingLocations >= 2'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [
+        actionGroupId
+      ]
+    }
+  }
+}
+
+output apiTestId string = apiTest.id
+output dashboardTestId string = dashboardTest.id
