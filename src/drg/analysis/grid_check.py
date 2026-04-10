@@ -82,6 +82,8 @@ def monotonic_violations(grid: pd.DataFrame, metric: str) -> pd.DataFrame:
     rows = []
     for fixed, along in ((HP, EV), (EV, HP)):
         for level, part in grid.groupby(fixed):
+            if part[along].nunique() < 2:
+                continue  # one level on this axis: nothing to compare
             part = part.sort_values(along)
             values, steps = part[metric].to_numpy(dtype=float), part[along].to_numpy(dtype=float)
             for i in range(len(part) - 1):
