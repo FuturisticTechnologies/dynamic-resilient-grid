@@ -143,9 +143,9 @@ def explain_violation(row: Any, grid: pd.DataFrame) -> tuple[str, str]:
             f"the fall of {row.drop:.3g} is no larger than the {noise:g} run-to-run noise; {extra}",
         )
     return "real", (
-        f"the fall of {row.drop:.3g} exceeds the {noise:g} noise level; likely causes are adoption draws that are "
-        "not nested between points (a lower adoption draws different households) or a threshold that moves "
-        "with the scenario; check the seeds and that thresholds come from the baseline"
+        f"the fall of {row.drop:.3g} exceeds the {noise:g} noise level; likely causes are adoption draws "
+        "that are not nested between points (a lower adoption draws different households) or a threshold "
+        "that moves with the scenario; check the seeds and that thresholds come from the baseline"
     )
 
 
