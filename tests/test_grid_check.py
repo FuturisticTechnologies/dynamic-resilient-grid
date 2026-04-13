@@ -105,3 +105,15 @@ def test_an_axis_with_one_level_is_not_compared():
     grid = _grid()
     one_hp = grid[grid["hp_adoption"] == 0.0]
     assert monotonic_violations(one_hp, "stress_frequency_pct").empty
+
+
+def test_a_small_fall_is_kept_but_marked_within_noise():
+    falls = monotonicity_table(_grid(changes={"stress_0.4_0.3": 17.9}))
+    assert len(falls) == 1
+    row = falls.iloc[0]
+    assert row["metric"] == "stress_frequency_pct"
+    assert row["axis"] == "ev_adoption"
+    assert row["fixed_level"] == 0.3
+    assert (row["from_level"], row["to_level"]) == (0.2, 0.4)
+    assert row["severity"] == "within noise"
+    assert "one Monte Carlo run per point" in row["cause"]
