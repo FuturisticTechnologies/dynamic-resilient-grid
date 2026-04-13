@@ -60,3 +60,28 @@ def spike_mask(part: pd.DataFrame, exclude: pd.Series, threshold: float = SPIKE_
     """True where the residual from the typical half-hour is an outlier among the other readings."""
     residual = (part["demand_kwh"] - typical_demand(part)).where(~exclude)
     return robust_outlier_mask(residual, threshold) & ~exclude
+
+
+def screen_neighbourhood(part: pd.DataFrame) -> pd.DataFrame:
+    """Add the anomaly kind, its treatment and the treated demand to one neighbourhood's readings."""
+    part = part.sort_values("timestamp").reset_index(drop=True)
+    values = part["demand_kwh"].astype(float)
+    negative = negative_mask(values)
+    lengths = flat_run_lengths(values)
+    flat = (lengths >= FLAT_MIN_PERIODS) & ~negative
+    spike = spike_mask(part, negative | flat)
+    kind = np.select([negative, flat, spike], ["negative", "flat_line", "spike"], default="")
+    set_missing = negative | spike | (flat & (lengths >= FLAT_SET_MISSING_PERIODS))
+    masked = values.mask(set_missing)
+    short = short_gap_mask(masked, MAX_GAP_PERIODS)
+    treated = masked.where(~short, masked.interpolate(limit_area="inside"))
+    treatment = np.where(
+        kind == "",
+        "",
+        np.where(
+            ~set_missing,
+            "kept, flagged",
+            np.where(short, "set missing, interpolated", "set missing, left as gap"),
+        ),
+    )
+    return part.assign(kind=kind, treatment=treatment, treated_kwh=treated.to_numpy())
