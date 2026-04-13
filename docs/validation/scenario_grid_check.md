@@ -37,3 +37,11 @@ The check **passes** when no pair is missing, duplicated or empty and there is n
 `scenario_grid_coverage_problems.csv`, `scenario_grid_monotonicity.csv` and a
 `scenario_grid_check` section in `run_report.json` with the counts, the problem pairs
 and the verdict.
+## Acting on a failure
+
+* **Missing point** -- rerun the sweep for that pair; do not interpolate it.
+* **Duplicate point** -- the sweep was appended to rather than replaced; keep the newest.
+* **Real fall** -- confirm that adopters at a lower level are a subset of adopters at a
+  higher level (the same seed ranks households once), and that stress thresholds come
+  from the baseline and are not recomputed per scenario (see `docs/validation/stress_recomputation.md`).
+* **Falls within noise** -- raise `monte_carlo_runs` for the pairs involved and recheck.
