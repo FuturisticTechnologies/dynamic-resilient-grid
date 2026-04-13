@@ -130,3 +130,35 @@ def test_a_fall_along_the_heat_pump_axis_is_found():
     falls = monotonicity_table(_grid(changes={"peak_0.0_0.3": -5.0}))
     assert falls["axis"].tolist() == ["hp_adoption"]
     assert falls["fixed_axis"].tolist() == ["ev_adoption"]
+
+
+def test_levels_are_read_from_the_project_config(cfg):
+    ev, hp = levels_from_config(cfg)
+    assert ev == [0.0, 0.2, 0.4, 0.6, 0.8]
+    assert hp == [0.0, 0.15, 0.3, 0.5, 0.7]
+
+
+def test_report_passes_a_clean_grid_and_fails_on_a_missing_point(tmp_path):
+    clean = write_grid_report(_grid(), EV_LEVELS, HP_LEVELS, tmp_path)
+    assert clean["summary"]["passed"] is True
+    broken = write_grid_report(_grid(drop=(0.2, 0.3)), EV_LEVELS, HP_LEVELS, tmp_path)
+    assert broken["summary"]["passed"] is False
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["scenario_grid_check"]
+    assert section["problem_points"] == [[0.2, 0.3]]
+    assert section["present_points"] == 5
+    assert (tmp_path / "scenario_grid_coverage_problems.csv").exists()
+
+
+def test_a_noise_fall_does_not_fail_the_check_but_a_real_one_does(tmp_path):
+    assert (
+        write_grid_report(_grid(changes={"stress_0.4_0.3": 17.9}), EV_LEVELS, HP_LEVELS, tmp_path)["summary"][
+            "passed"
+        ]
+        is True
+    )
+    assert (
+        write_grid_report(_grid(changes={"peak_0.4_0.0": 8.0}), EV_LEVELS, HP_LEVELS, tmp_path)["summary"][
+            "passed"
+        ]
+        is False
+    )
