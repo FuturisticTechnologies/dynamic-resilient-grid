@@ -162,3 +162,11 @@ def test_a_noise_fall_does_not_fail_the_check_but_a_real_one_does(tmp_path):
         ]
         is False
     )
+
+
+def test_explanation_reads_the_runs_recorded_for_the_two_points():
+    grid = _grid(changes={"stress_0.4_0.3": 17.9}).assign(monte_carlo_runs=30)
+    row = next(monotonic_violations(grid, "stress_frequency_pct").itertuples(index=False))
+    severity, cause = explain_violation(row, grid)
+    assert severity == "within noise"
+    assert "more runs per point would narrow it" in cause
