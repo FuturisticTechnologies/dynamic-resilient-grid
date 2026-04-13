@@ -292,6 +292,23 @@ module appAlerts 'modules/app-alerts.bicep' = {
   }
 }
 
+// ---------------------------------------------------------------------------
+// availability tests from the UK for the API and dashboard (DRG-197)
+// ---------------------------------------------------------------------------
+module availability 'modules/availability.bicep' = {
+  name: 'availability-tests'
+  params: {
+    location: location
+    tags: tags
+    baseName: baseName
+    workspaceId: monitoring.outputs.workspaceId
+    appInsightsId: monitoring.outputs.appInsightsId
+    actionGroupId: jobAlerts.outputs.actionGroupId
+    apiUrl: 'https://${apps.outputs.apiFqdn}'
+    dashboardUrl: 'https://${apps.outputs.dashboardFqdn}'
+  }
+}
+
 module workbook 'modules/workbook-deploy.bicep' = {
   name: 'operations-workbook'
   params: {
