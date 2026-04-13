@@ -46,3 +46,17 @@ def flat_run_lengths(values: pd.Series, decimals: int = 3) -> pd.Series:
     same_as_previous = rounded.eq(rounded.shift()) & rounded.notna()
     run_id = (~same_as_previous).cumsum()
     return rounded.groupby(run_id).transform("size").where(rounded.notna())
+
+
+def typical_demand(part: pd.DataFrame) -> pd.Series:
+    """Median demand for the same half-hour of the day and day type (weekday or weekend)."""
+    stamps = pd.to_datetime(part["timestamp"])
+    slot = stamps.dt.hour * 2 + stamps.dt.minute // 30
+    weekend = stamps.dt.dayofweek >= 5
+    return part["demand_kwh"].groupby([slot, weekend]).transform("median")
+
+
+def spike_mask(part: pd.DataFrame, exclude: pd.Series, threshold: float = SPIKE_THRESHOLD) -> pd.Series:
+    """True where the residual from the typical half-hour is an outlier among the other readings."""
+    residual = (part["demand_kwh"] - typical_demand(part)).where(~exclude)
+    return robust_outlier_mask(residual, threshold) & ~exclude
