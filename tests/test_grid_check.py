@@ -117,3 +117,16 @@ def test_a_small_fall_is_kept_but_marked_within_noise():
     assert (row["from_level"], row["to_level"]) == (0.2, 0.4)
     assert row["severity"] == "within noise"
     assert "one Monte Carlo run per point" in row["cause"]
+
+
+def test_a_large_fall_is_real_and_names_the_likely_causes():
+    falls = monotonicity_table(_grid(changes={"peak_0.4_0.0": 8.0}))
+    assert falls["severity"].tolist() == ["real"]
+    assert falls["drop"].iloc[0] == pytest.approx(2.0)
+    assert "not nested" in falls["cause"].iloc[0]
+
+
+def test_a_fall_along_the_heat_pump_axis_is_found():
+    falls = monotonicity_table(_grid(changes={"peak_0.0_0.3": -5.0}))
+    assert falls["axis"].tolist() == ["hp_adoption"]
+    assert falls["fixed_axis"].tolist() == ["ev_adoption"]
