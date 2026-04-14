@@ -85,3 +85,14 @@ def screen_neighbourhood(part: pd.DataFrame) -> pd.DataFrame:
         ),
     )
     return part.assign(kind=kind, treatment=treatment, treated_kwh=treated.to_numpy())
+
+
+def screen(demand: pd.DataFrame) -> pd.DataFrame:
+    """The demand table with ``kind``, ``treatment`` and ``treated_kwh`` for every half-hour."""
+    missing = [c for c in REQUIRED if c not in demand.columns]
+    if missing:
+        raise ValueError(f"demand table is missing {missing}")
+    frame = demand[list(REQUIRED)].copy()
+    frame["timestamp"] = pd.to_datetime(frame["timestamp"])
+    parts = [screen_neighbourhood(part) for _, part in frame.groupby("neighbourhood_id")]
+    return pd.concat(parts, ignore_index=True)
