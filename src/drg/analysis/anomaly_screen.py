@@ -96,3 +96,10 @@ def screen(demand: pd.DataFrame) -> pd.DataFrame:
     frame["timestamp"] = pd.to_datetime(frame["timestamp"])
     parts = [screen_neighbourhood(part) for _, part in frame.groupby("neighbourhood_id")]
     return pd.concat(parts, ignore_index=True)
+
+
+def anomaly_list(screened: pd.DataFrame) -> pd.DataFrame:
+    """One row per anomalous half-hour: what it was, what was done and the value used instead."""
+    found = screened[screened["kind"] != ""]
+    columns = ["neighbourhood_id", "timestamp", "kind", "demand_kwh", "treatment", "treated_kwh"]
+    return found[columns].reset_index(drop=True)
