@@ -103,3 +103,13 @@ def anomaly_list(screened: pd.DataFrame) -> pd.DataFrame:
     found = screened[screened["kind"] != ""]
     columns = ["neighbourhood_id", "timestamp", "kind", "demand_kwh", "treatment", "treated_kwh"]
     return found[columns].reset_index(drop=True)
+
+
+def anomaly_counts(screened: pd.DataFrame) -> pd.DataFrame:
+    """Half-hours of each anomaly kind per neighbourhood and calendar month."""
+    found = screened[screened["kind"] != ""]
+    month = found["timestamp"].dt.to_period("M").astype(str).rename("month")
+    counts = found.groupby(["neighbourhood_id", month, "kind"]).size().unstack(fill_value=0)
+    counts = counts.reindex(columns=["negative", "flat_line", "spike"], fill_value=0)
+    counts["total"] = counts.sum(axis=1)
+    return counts.reset_index()
