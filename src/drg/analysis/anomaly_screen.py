@@ -113,3 +113,22 @@ def anomaly_counts(screened: pd.DataFrame) -> pd.DataFrame:
     counts = counts.reindex(columns=["negative", "flat_line", "spike"], fill_value=0)
     counts["total"] = counts.sum(axis=1)
     return counts.reset_index()
+
+
+def p95_effect(screened: pd.DataFrame, percentile: float = PERCENTILE) -> pd.DataFrame:
+    """P95 of the raw readings against P95 of the treated readings, per neighbourhood."""
+    rows = []
+    for nid, part in screened.groupby("neighbourhood_id"):
+        raw = float(np.percentile(part["demand_kwh"].dropna(), percentile))
+        treated = float(np.percentile(part["treated_kwh"].dropna(), percentile))
+        rows.append(
+            {
+                "neighbourhood_id": nid,
+                "anomaly_half_hours": int((part["kind"] != "").sum()),
+                "p95_raw_kwh": raw,
+                "p95_treated_kwh": treated,
+                "change_kwh": treated - raw,
+                "change_pct": 100.0 * (treated - raw) / raw,
+            }
+        )
+    return pd.DataFrame(rows)
