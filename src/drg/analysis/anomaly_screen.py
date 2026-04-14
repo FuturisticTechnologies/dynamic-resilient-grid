@@ -31,6 +31,7 @@ FLAT_MIN_PERIODS = 6  # three hours of identical readings is flagged
 FLAT_SET_MISSING_PERIODS = 12  # six hours or more is a stuck meter and is set to missing
 MAX_GAP_PERIODS = 6  # a gap up to three hours is interpolated
 SPIKE_THRESHOLD = 8.0  # residual from the typical half-hour, in robust deviations
+MIN_PROFILE_DAYS = 14  # a typical day needs at least two weeks of history
 PERCENTILE = 95.0
 REQUIRED = ("timestamp", "neighbourhood_id", "demand_kwh")
 
@@ -58,6 +59,9 @@ def typical_demand(part: pd.DataFrame) -> pd.Series:
 
 def spike_mask(part: pd.DataFrame, exclude: pd.Series, threshold: float = SPIKE_THRESHOLD) -> pd.Series:
     """True where the residual from the typical half-hour is an outlier among the other readings."""
+    if (part["timestamp"].max() - part["timestamp"].min()) < pd.Timedelta(days=MIN_PROFILE_DAYS):
+        # too little history for a typical day: fall back to the test on the raw readings
+        return robust_outlier_mask(part["demand_kwh"].where(~exclude), threshold) & ~exclude
     residual = (part["demand_kwh"] - typical_demand(part)).where(~exclude)
     return robust_outlier_mask(residual, threshold) & ~exclude
 
