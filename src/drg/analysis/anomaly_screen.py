@@ -152,6 +152,9 @@ def write_anomaly_report(
         "half_hours": int(len(screened)),
         "anomalies_by_kind": found["kind"].value_counts().to_dict(),
         "treatments": found["treatment"].value_counts().to_dict(),
+        "treatment_by_kind": {
+            kind: part["treatment"].value_counts().to_dict() for kind, part in found.groupby("kind")
+        },
         "largest_p95_change_pct": float(effect["change_pct"].abs().max()),
         "rules": {
             "flat_min_periods": FLAT_MIN_PERIODS,
