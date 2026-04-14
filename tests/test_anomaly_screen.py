@@ -46,3 +46,18 @@ def test_flat_run_lengths_count_the_whole_run_for_every_member():
     assert lengths.iloc[:5].tolist() == [1, 3, 3, 3, 1]
     assert pd.isna(lengths.iloc[5])
     assert lengths.iloc[6] == 1
+
+
+def test_each_injected_anomaly_is_found_with_one_kind():
+    found = anomaly_list(screen(_demand())).set_index("timestamp")
+    stamps = _demand()["timestamp"]
+    assert found.loc[stamps[300], "kind"] == "spike"
+    assert found.loc[stamps[500], "kind"] == "negative"
+    assert found["kind"].value_counts().to_dict() == {"flat_line": 22, "spike": 1, "negative": 1}
+    assert found.loc[stamps[705], "kind"] == "flat_line"
+    assert found.index.is_unique
+
+
+def test_a_clean_series_has_no_anomalies():
+    clean = _demand().iloc[:200]
+    assert anomaly_list(screen(clean)).empty
