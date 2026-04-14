@@ -35,3 +35,14 @@ def _demand(spikes: list[int] | None = None) -> pd.DataFrame:
     for index in spikes or []:
         values[index] *= 3
     return pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N01", "demand_kwh": values})
+
+
+def test_negative_readings_are_found():
+    assert negative_mask(pd.Series([1.0, -0.1, 0.0, np.nan])).tolist() == [False, True, False, False]
+
+
+def test_flat_run_lengths_count_the_whole_run_for_every_member():
+    lengths = flat_run_lengths(pd.Series([1.0, 2.0, 2.0, 2.0, 3.0, np.nan, 3.0]))
+    assert lengths.iloc[:5].tolist() == [1, 3, 3, 3, 1]
+    assert pd.isna(lengths.iloc[5])
+    assert lengths.iloc[6] == 1
