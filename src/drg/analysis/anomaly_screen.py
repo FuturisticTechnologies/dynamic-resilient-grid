@@ -132,3 +132,31 @@ def p95_effect(screened: pd.DataFrame, percentile: float = PERCENTILE) -> pd.Dat
             }
         )
     return pd.DataFrame(rows)
+
+
+def write_anomaly_report(
+    demand: pd.DataFrame, report_dir: str | Path, *, run_report: str | Path | None = None
+) -> dict[str, Any]:
+    """Write the anomaly list, counts and P95 effect, and add a summary to ``run_report.json``."""
+    screened = screen(demand)
+    found = anomaly_list(screened)
+    effect = p95_effect(screened)
+    write_report_table(found, report_dir, "anomaly_list")
+    write_report_table(anomaly_counts(screened), report_dir, "anomaly_counts")
+    write_report_table(effect, report_dir, "anomaly_p95_effect")
+    summary = {
+        "half_hours": int(len(screened)),
+        "anomalies_by_kind": found["kind"].value_counts().to_dict(),
+        "treatments": found["treatment"].value_counts().to_dict(),
+        "largest_p95_change_pct": float(effect["change_pct"].abs().max()),
+        "rules": {
+            "flat_min_periods": FLAT_MIN_PERIODS,
+            "flat_set_missing_periods": FLAT_SET_MISSING_PERIODS,
+            "max_gap_periods": MAX_GAP_PERIODS,
+            "spike_threshold": SPIKE_THRESHOLD,
+        },
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json", "anomaly_screen", summary, data_period(screened)
+    )
+    return {"screened": screened, "anomalies": found, "p95_effect": effect, "summary": summary}
