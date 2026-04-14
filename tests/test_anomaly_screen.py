@@ -1,0 +1,37 @@
+"""Outlier and anomaly screening of half-hourly demand (DRG-228)."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from drg.analysis.anomaly_screen import (
+    anomaly_counts,
+    anomaly_list,
+    flat_run_lengths,
+    negative_mask,
+    p95_effect,
+    screen,
+    write_anomaly_report,
+)
+
+
+def _demand(spikes: list[int] | None = None) -> pd.DataFrame:
+    """Three weeks of one neighbourhood with a daily shape and noise, plus known anomalies:
+
+    a spike at half-hour 300, a negative reading at 500, a flat run of 8 at 700 and one of 14 at 900.
+    """
+    stamps = pd.date_range("2013-03-04", periods=21 * 48, freq="30min")
+    slot = np.arange(len(stamps)) % 48
+    rng = np.random.default_rng(3)
+    values = (5.0 + 3.0 * np.sin(2 * np.pi * (slot - 30) / 48) + rng.normal(0.0, 0.1, len(stamps))).round(3)
+    values[300] *= 5
+    values[500] = -2.0
+    values[700:708] = 4.2
+    values[900:914] = 3.3
+    for index in spikes or []:
+        values[index] *= 3
+    return pd.DataFrame({"timestamp": stamps, "neighbourhood_id": "N01", "demand_kwh": values})
