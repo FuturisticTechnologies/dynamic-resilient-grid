@@ -1,0 +1,60 @@
+"""Forecast error by temperature band (DRG-229).
+
+The held-out forecast (``forecast_test.parquet``: ``actual`` and one column per model) is
+split by the outdoor temperature at the time, from freezing to warm. For each band the
+module reports the forecast error (forecast minus actual, so a negative bias is
+under-prediction) and the reliability of stress alerts, then answers two questions:
+
+* does the forecast under-predict demand in cold snaps (three or more days with a daily
+  mean at or below ``COLD_SNAP_C``)?
+* in which bands are stress alerts least reliable (recall or precision below the minimum)?
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+
+BAND_EDGES = (-np.inf, 0.0, 5.0, 10.0, 15.0, np.inf)
+BAND_LABELS = (
+    "freezing (below 0 C)",
+    "cold (0-5 C)",
+    "cool (5-10 C)",
+    "mild (10-15 C)",
+    "warm (15 C and above)",
+)
+COLD_SNAP_C = 2.0  # daily mean temperature at or below this counts as cold
+COLD_SNAP_DAYS = 3  # ... for at least this many days in a row
+UNDER_PREDICTION_PCT = 2.0  # a bias below minus this percent, with t below -2, is under-prediction
+MIN_RECALL = 0.70  # same recall floor as the promotion gate
+MIN_PRECISION = 0.70
+
+
+def temperature_band(temperature_c: pd.Series) -> pd.Series:
+    """Band label for each temperature."""
+    return pd.cut(temperature_c, bins=list(BAND_EDGES), labels=list(BAND_LABELS), right=False)
+
+
+def attach_temperature(forecast: pd.DataFrame, weather: pd.DataFrame | None = None) -> pd.DataFrame:
+    """The forecast table with ``temperature_c``; taken from ``weather`` (nearest hour) when absent."""
+    if "temperature_c" in forecast.columns:
+        return forecast.copy()
+    if weather is None:
+        raise ValueError("the forecast has no temperature_c column and no weather table was supplied")
+    left = forecast.assign(timestamp=pd.to_datetime(forecast["timestamp"])).sort_values("timestamp")
+    right = weather[["timestamp", "temperature_c"]].assign(timestamp=lambda d: pd.to_datetime(d["timestamp"]))
+    merged = pd.merge_asof(
+        left,
+        right.sort_values("timestamp"),
+        on="timestamp",
+        direction="nearest",
+        tolerance=pd.Timedelta(hours=1),
+    )
+    return merged.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
