@@ -86,3 +86,20 @@ def test_counts_by_neighbourhood_and_month():
     assert counts["month"].tolist() == ["2013-03"]
     row = counts.iloc[0]
     assert (row["negative"], row["flat_line"], row["spike"], row["total"]) == (1, 22, 1, 24)
+
+
+def test_effect_on_p95_matches_a_direct_recomputation():
+    screened = screen(_demand())
+    effect = p95_effect(screened).iloc[0]
+    assert effect["p95_treated_kwh"] == pytest.approx(np.percentile(screened["treated_kwh"].dropna(), 95))
+    assert effect["p95_raw_kwh"] == pytest.approx(np.percentile(screened["demand_kwh"], 95))
+    assert effect["anomaly_half_hours"] == 24
+
+
+def test_many_spikes_pull_the_raw_threshold_up():
+    spikes = list(range(10, 1000, 15))  # 66 spikes, about 6.5% of the readings
+    effect = p95_effect(screen(_demand(spikes))).iloc[0]
+    assert effect["change_pct"] < -10.0
+    short = _demand().iloc[:300].copy()  # under two weeks: the plain robust test is used
+    short.loc[100, "demand_kwh"] = 80.0
+    assert (screen(short)["kind"] == "spike").sum() == 1
