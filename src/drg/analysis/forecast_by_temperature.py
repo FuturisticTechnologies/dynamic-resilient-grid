@@ -58,3 +58,19 @@ def attach_temperature(forecast: pd.DataFrame, weather: pd.DataFrame | None = No
         tolerance=pd.Timedelta(hours=1),
     )
     return merged.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
+
+
+def error_table(frame: pd.DataFrame, model: str) -> pd.DataFrame:
+    """Bias, MAE and RMSE of ``model`` in each band; error is forecast minus actual."""
+    data = frame.assign(error=frame[model] - frame["actual"], band=temperature_band(frame["temperature_c"]))
+    grouped = data.groupby("band", observed=False)
+    table = grouped.agg(
+        n=("error", "size"),
+        mean_actual_kwh=("actual", "mean"),
+        bias_kwh=("error", "mean"),
+        mae_kwh=("error", lambda s: s.abs().mean()),
+        rmse_kwh=("error", lambda s: float(np.sqrt((s**2).mean()))),
+        share_under=("error", lambda s: (s < 0).mean()),
+    ).reset_index()
+    table["bias_pct"] = 100.0 * table["bias_kwh"] / table["mean_actual_kwh"]
+    return table
