@@ -79,3 +79,10 @@ def test_treated_values_are_interpolated_kept_or_missing():
     assert screened.loc[stamps[500], "treated_kwh"] > 0
     assert screened.loc[stamps[703], "treated_kwh"] == 4.2
     assert pd.isna(screened.loc[stamps[905], "treated_kwh"])
+
+
+def test_counts_by_neighbourhood_and_month():
+    counts = anomaly_counts(screen(_demand()))
+    assert counts["month"].tolist() == ["2013-03"]
+    row = counts.iloc[0]
+    assert (row["negative"], row["flat_line"], row["spike"], row["total"]) == (1, 22, 1, 24)
