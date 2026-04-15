@@ -61,3 +61,21 @@ def test_each_injected_anomaly_is_found_with_one_kind():
 def test_a_clean_series_has_no_anomalies():
     clean = _demand().iloc[:200]
     assert anomaly_list(screen(clean)).empty
+
+
+def test_treatment_depends_on_kind_and_gap_length():
+    screened = screen(_demand()).set_index("timestamp")
+    stamps = _demand()["timestamp"]
+    assert screened.loc[stamps[300], "treatment"] == "set missing, interpolated"
+    assert screened.loc[stamps[500], "treatment"] == "set missing, interpolated"
+    assert screened.loc[stamps[703], "treatment"] == "kept, flagged"  # flat run of 8: a short stretch
+    assert screened.loc[stamps[905], "treatment"] == "set missing, left as gap"  # flat run of 14
+
+
+def test_treated_values_are_interpolated_kept_or_missing():
+    screened = screen(_demand()).set_index("timestamp")
+    stamps = _demand()["timestamp"]
+    assert 0 < screened.loc[stamps[300], "treated_kwh"] < 12  # back to a normal value
+    assert screened.loc[stamps[500], "treated_kwh"] > 0
+    assert screened.loc[stamps[703], "treated_kwh"] == 4.2
+    assert pd.isna(screened.loc[stamps[905], "treated_kwh"])
