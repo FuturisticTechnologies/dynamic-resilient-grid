@@ -103,3 +103,19 @@ def test_many_spikes_pull_the_raw_threshold_up():
     short = _demand().iloc[:300].copy()  # under two weeks: the plain robust test is used
     short.loc[100, "demand_kwh"] = 80.0
     assert (screen(short)["kind"] == "spike").sum() == 1
+
+
+def test_report_gives_counts_treatments_and_rules(tmp_path):
+    result = write_anomaly_report(_demand(), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["anomaly_screen"]
+    assert section["anomalies_by_kind"] == {"flat_line": 22, "spike": 1, "negative": 1}
+    assert section["treatment_by_kind"]["flat_line"] == {"kept, flagged": 8, "set missing, left as gap": 14}
+    assert section["rules"]["flat_set_missing_periods"] == 12
+    assert section["data_period"] == {"start": "2013-03-04", "end": "2013-03-24"}
+    assert (tmp_path / "anomaly_list.csv").exists()
+    assert len(result["anomalies"]) == 24
+
+
+def test_missing_columns_are_reported():
+    with pytest.raises(ValueError, match="demand_kwh"):
+        screen(_demand().drop(columns=["demand_kwh"]))
