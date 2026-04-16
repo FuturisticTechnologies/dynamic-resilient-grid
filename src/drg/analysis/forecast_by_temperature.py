@@ -35,6 +35,8 @@ COLD_SNAP_DAYS = 3  # ... for at least this many days in a row
 UNDER_PREDICTION_PCT = 2.0  # a bias below minus this percent, with t below -2, is under-prediction
 MIN_RECALL = 0.70  # same recall floor as the promotion gate
 MIN_PRECISION = 0.70
+MIN_ACTUAL_KWH = 0.5
+MIN_STRESS_HALF_HOURS = 10  # a band with fewer stress half-hours cannot be judged on alerts
 
 
 def temperature_band(temperature_c: pd.Series) -> pd.Series:
@@ -63,6 +65,8 @@ def attach_temperature(forecast: pd.DataFrame, weather: pd.DataFrame | None = No
 def error_table(frame: pd.DataFrame, model: str) -> pd.DataFrame:
     """Bias, MAE and RMSE of ``model`` in each band; error is forecast minus actual."""
     data = frame.assign(error=frame[model] - frame["actual"], band=temperature_band(frame["temperature_c"]))
+    # percentage error is undefined near zero demand, so those half-hours are left out of the MAPE
+    data["ape"] = (100.0 * data["error"].abs() / data["actual"]).where(data["actual"] >= MIN_ACTUAL_KWH)
     grouped = data.groupby("band", observed=False)
     table = grouped.agg(
         n=("error", "size"),
@@ -71,6 +75,7 @@ def error_table(frame: pd.DataFrame, model: str) -> pd.DataFrame:
         mae_kwh=("error", lambda s: s.abs().mean()),
         rmse_kwh=("error", lambda s: float(np.sqrt((s**2).mean()))),
         share_under=("error", lambda s: (s < 0).mean()),
+        mape_pct=("ape", "mean"),
     ).reset_index()
     table["bias_pct"] = 100.0 * table["bias_kwh"] / table["mean_actual_kwh"]
     return table
