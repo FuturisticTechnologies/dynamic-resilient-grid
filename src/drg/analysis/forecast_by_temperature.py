@@ -136,13 +136,16 @@ def alert_reliability(frame: pd.DataFrame, model: str, thresholds: Mapping[str, 
     table["precision"] = table["tp"] / (table["tp"] + table["fp"]).where(table["tp"] + table["fp"] > 0)
     table["recall"] = table["tp"] / table["n_stress"].where(table["n_stress"] > 0)
     table["f1"] = 2 * table["precision"] * table["recall"] / (table["precision"] + table["recall"])
+    table["judged"] = table["n_stress"] >= MIN_STRESS_HALF_HOURS
     table["reliable"] = (table["recall"] >= MIN_RECALL) & (table["precision"] >= MIN_PRECISION)
     return table
 
 
 def least_reliable_bands(reliability: pd.DataFrame) -> list[str]:
     """Bands that fail the recall or precision floor, worst F1 first."""
-    failing = reliability[~reliability["reliable"]].sort_values("f1", na_position="first")
+    failing = reliability[reliability["judged"] & ~reliability["reliable"]].sort_values(
+        "f1", na_position="first"
+    )
     return [str(b) for b in failing["band"]]
 
 
