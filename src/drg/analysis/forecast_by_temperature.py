@@ -74,3 +74,16 @@ def error_table(frame: pd.DataFrame, model: str) -> pd.DataFrame:
     ).reset_index()
     table["bias_pct"] = 100.0 * table["bias_kwh"] / table["mean_actual_kwh"]
     return table
+
+
+def cold_snap_mask(
+    frame: pd.DataFrame, threshold_c: float = COLD_SNAP_C, min_days: int = COLD_SNAP_DAYS
+) -> pd.Series:
+    """True for rows on a day in a run of at least ``min_days`` days with a cold daily mean."""
+    dates = pd.to_datetime(frame["timestamp"]).dt.normalize()
+    daily = frame.groupby(dates)["temperature_c"].mean()
+    cold = daily <= threshold_c
+    run_id = (cold != cold.shift()).cumsum()
+    run_length = cold.groupby(run_id).transform("sum")
+    snap_days = daily.index[cold & (run_length >= min_days)]
+    return dates.isin(snap_days)
