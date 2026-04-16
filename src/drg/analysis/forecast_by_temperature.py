@@ -111,3 +111,25 @@ def cold_snap_bias(frame: pd.DataFrame, model: str) -> pd.DataFrame:
     table = pd.DataFrame(rows)
     table["under_predicts"] = (table["bias_pct"] < -UNDER_PREDICTION_PCT) & (table["t_statistic"] < -2.0)
     return table
+
+
+def alert_reliability(frame: pd.DataFrame, model: str, thresholds: Mapping[str, float]) -> pd.DataFrame:
+    """Precision, recall and F1 of the stress alert (forecast at or above the threshold) per band."""
+    limit = frame["neighbourhood_id"].map(dict(thresholds))
+    stress = frame["actual"] >= limit
+    alert = frame[model] >= limit
+    data = pd.DataFrame(
+        {
+            "band": temperature_band(frame["temperature_c"]),
+            "tp": (stress & alert).astype(int),
+            "fp": (~stress & alert).astype(int),
+            "fn": (stress & ~alert).astype(int),
+        }
+    )
+    table = data.groupby("band", observed=False).sum().reset_index()
+    table["n_stress"] = table["tp"] + table["fn"]
+    table["precision"] = table["tp"] / (table["tp"] + table["fp"]).where(table["tp"] + table["fp"] > 0)
+    table["recall"] = table["tp"] / table["n_stress"].where(table["n_stress"] > 0)
+    table["f1"] = 2 * table["precision"] * table["recall"] / (table["precision"] + table["recall"])
+    table["reliable"] = (table["recall"] >= MIN_RECALL) & (table["precision"] >= MIN_PRECISION)
+    return table
