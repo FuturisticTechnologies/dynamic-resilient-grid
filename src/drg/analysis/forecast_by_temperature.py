@@ -87,3 +87,27 @@ def cold_snap_mask(
     run_length = cold.groupby(run_id).transform("sum")
     snap_days = daily.index[cold & (run_length >= min_days)]
     return dates.isin(snap_days)
+
+
+def cold_snap_bias(frame: pd.DataFrame, model: str) -> pd.DataFrame:
+    """Bias of ``model`` inside and outside cold snaps, with a t statistic and an under-prediction flag."""
+    inside = cold_snap_mask(frame)
+    rows = []
+    for label, part in (("cold snap", frame[inside]), ("other days", frame[~inside])):
+        error = part[model] - part["actual"]
+        spread = error.std(ddof=1) if len(error) > 1 else np.nan
+        rows.append(
+            {
+                "period": label,
+                "n": int(len(part)),
+                "bias_kwh": float(error.mean()) if len(part) else np.nan,
+                "bias_pct": float(100.0 * error.mean() / part["actual"].mean()) if len(part) else np.nan,
+                "t_statistic": (
+                    float(error.mean() / (spread / np.sqrt(len(part)))) if spread and spread > 0 else np.nan
+                ),
+                "share_under": float((error < 0).mean()) if len(part) else np.nan,
+            }
+        )
+    table = pd.DataFrame(rows)
+    table["under_predicts"] = (table["bias_pct"] < -UNDER_PREDICTION_PCT) & (table["t_statistic"] < -2.0)
+    return table
