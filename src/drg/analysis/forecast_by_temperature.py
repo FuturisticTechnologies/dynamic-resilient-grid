@@ -139,3 +139,9 @@ def least_reliable_bands(reliability: pd.DataFrame) -> list[str]:
     """Bands that fail the recall or precision floor, worst F1 first."""
     failing = reliability[~reliability["reliable"]].sort_values("f1", na_position="first")
     return [str(b) for b in failing["band"]]
+
+
+def load_thresholds(path: str | Path) -> dict[str, float]:
+    """Primary (P95) threshold per neighbourhood from ``stress_thresholds.json``."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {nid: float(entry["primary_kwh"]) for nid, entry in raw.items()}
