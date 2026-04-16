@@ -145,3 +145,41 @@ def load_thresholds(path: str | Path) -> dict[str, float]:
     """Primary (P95) threshold per neighbourhood from ``stress_thresholds.json``."""
     raw = json.loads(Path(path).read_text(encoding="utf-8"))
     return {nid: float(entry["primary_kwh"]) for nid, entry in raw.items()}
+
+
+def write_forecast_report(
+    forecast: pd.DataFrame,
+    thresholds: Mapping[str, float],
+    report_dir: str | Path,
+    *,
+    model: str,
+    weather: pd.DataFrame | None = None,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write the three tables and add the cold-snap answer and the least reliable bands to the run report."""
+    frame = attach_temperature(forecast, weather)
+    errors = error_table(frame, model)
+    snaps = cold_snap_bias(frame, model)
+    reliability = alert_reliability(frame, model, thresholds)
+    write_report_table(errors, report_dir, "forecast_error_by_band")
+    write_report_table(snaps, report_dir, "forecast_cold_snap_bias")
+    write_report_table(reliability, report_dir, "forecast_alert_reliability")
+    summary = {
+        "model": model,
+        "bias_pct_by_band": {
+            str(b): round(float(v), 2) for b, v in zip(errors["band"], errors["bias_pct"]) if pd.notna(v)
+        },
+        "under_predicts_in_cold_snaps": bool(
+            snaps.loc[snaps["period"] == "cold snap", "under_predicts"].any()
+        ),
+        "least_reliable_alert_bands": least_reliable_bands(reliability),
+        "min_recall": MIN_RECALL,
+        "min_precision": MIN_PRECISION,
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json",
+        "forecast_by_temperature",
+        summary,
+        data_period(frame),
+    )
+    return {"errors": errors, "cold_snaps": snaps, "reliability": reliability, "summary": summary}
