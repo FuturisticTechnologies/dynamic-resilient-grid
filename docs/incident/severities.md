@@ -8,3 +8,10 @@
 | Sev4 | Minor issue with no user impact | Log noise; a cosmetic dashboard fault |
 
 When unsure between two levels, take the higher one and lower it later.
+
+## Sev1 in detail
+
+A Sev1 is raised at once for either of these, even out of hours:
+
+- a forecast or decision support output comes from a model that was not promoted through the gate
+- data that the licence does not allow us to use is in a published output or is being shared
