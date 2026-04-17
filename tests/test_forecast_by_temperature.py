@@ -133,3 +133,30 @@ def test_a_band_with_too_few_stress_half_hours_is_not_judged():
     table = alert_reliability(frame, "xgboost", THRESHOLDS)
     assert not bool(table["judged"].iloc[4])
     assert all(not b.startswith("warm") for b in least_reliable_bands(table))
+
+
+def test_report_answers_both_questions(tmp_path):
+    forecast = _forecast()
+    write_forecast_report(forecast, THRESHOLDS, tmp_path, model="xgboost")
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))[
+        "forecast_by_temperature"
+    ]
+    assert section["under_predicts_in_cold_snaps"] is True
+    assert len(section["least_reliable_alert_bands"]) == 2
+    assert section["bias_pct_by_band"]["freezing (below 0 C)"] < 0
+    assert section["data_period"] == {"start": "2013-01-07", "end": "2013-01-26"}
+    assert (tmp_path / "forecast_alert_reliability.csv").exists()
+
+
+def test_thresholds_are_read_from_the_stress_file(tmp_path):
+    path = tmp_path / "stress_thresholds.json"
+    path.write_text(json.dumps({"N01": {"primary_kwh": 28.7, "sensitivity_kwh": 30.0}}), encoding="utf-8")
+    assert load_thresholds(path) == {"N01": 28.7}
+
+
+def test_champion_is_the_preferred_model_or_the_first_model_column():
+    forecast = _forecast()
+    assert champion_model(forecast) == "xgboost"
+    assert champion_model(forecast.drop(columns="xgboost")) == "ridge"
+    with pytest.raises(ValueError, match="no model column"):
+        champion_model(forecast[["timestamp", "neighbourhood_id", "actual"]])
