@@ -106,3 +106,30 @@ def test_forecast_under_predicts_in_the_cold_snap_but_not_elsewhere():
     assert bool(table.loc["cold snap", "under_predicts"]) is True
     assert table.loc["other days", "bias_kwh"] == pytest.approx((-1.0 + 0.0 + 0.0 + 5.0) / 4)
     assert bool(table.loc["other days", "under_predicts"]) is False
+
+
+def test_alerts_fail_in_the_freezing_and_warm_bands():
+    table = alert_reliability(_forecast(), "xgboost", THRESHOLDS).set_index("band")
+    freezing, cold, warm = table.iloc[0], table.iloc[1], table.iloc[4]
+    assert freezing["recall"] == 0.0  # 14 - 3 = 11 stays under the threshold of 12
+    assert cold["recall"] == 1.0 and cold["precision"] == 1.0  # 14 - 1 = 13 still alerts
+    assert warm["recall"] == 1.0
+    assert warm["precision"] == pytest.approx(0.5)  # 8 + 5 = 13 alerts on every quiet half-hour
+    assert table["n_stress"].tolist() == [96] * 5
+    assert table["reliable"].tolist() == [False, True, True, True, False]
+
+
+def test_least_reliable_bands_are_listed_worst_first():
+    reliability = alert_reliability(_forecast(), "xgboost", THRESHOLDS)
+    bands = least_reliable_bands(reliability)
+    assert len(bands) == 2
+    assert bands[0].startswith("freezing")
+    assert bands[1].startswith("warm")
+
+
+def test_a_band_with_too_few_stress_half_hours_is_not_judged():
+    frame = _forecast()
+    frame["actual"] = frame["actual"].where(frame["temperature_c"] != 18.0, 8.0)  # no stress at all when warm
+    table = alert_reliability(frame, "xgboost", THRESHOLDS)
+    assert not bool(table["judged"].iloc[4])
+    assert all(not b.startswith("warm") for b in least_reliable_bands(table))
