@@ -70,3 +70,18 @@ def test_percentage_error_ignores_near_zero_demand():
     frame.loc[frame.index[:10], "actual"] = 0.0
     table = error_table(frame, "xgboost")
     assert table["mape_pct"].notna().all()
+
+
+def test_temperature_is_taken_from_the_nearest_hour_when_missing():
+    forecast = _forecast().drop(columns="temperature_c").iloc[:96]
+    weather = pd.DataFrame(
+        {"timestamp": pd.date_range("2013-01-07", periods=48, freq="h"), "temperature_c": np.arange(48.0)}
+    )
+    attached = attach_temperature(forecast, weather)
+    assert attached.loc[attached["timestamp"] == "2013-01-07 03:30", "temperature_c"].iloc[0] in (3.0, 4.0)
+    assert attached.loc[attached["timestamp"] == "2013-01-07 06:00", "temperature_c"].iloc[0] == 6.0
+
+
+def test_missing_weather_is_an_error():
+    with pytest.raises(ValueError, match="no weather table"):
+        attach_temperature(_forecast().drop(columns="temperature_c"))
