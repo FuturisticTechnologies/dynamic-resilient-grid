@@ -191,3 +191,15 @@ def write_forecast_report(
         data_period(frame),
     )
     return {"errors": errors, "cold_snaps": snaps, "reliability": reliability, "summary": summary}
+
+
+def champion_model(forecast: pd.DataFrame, preferred: str = "xgboost") -> str:
+    """``preferred`` when the forecast has it, otherwise the first model column after ``actual``."""
+    if preferred in forecast.columns:
+        return preferred
+    candidates = [
+        c for c in forecast.columns if c not in ("timestamp", "neighbourhood_id", "actual", "temperature_c")
+    ]
+    if not candidates:
+        raise ValueError("the forecast table has no model column")
+    return candidates[0]
