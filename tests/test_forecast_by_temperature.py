@@ -85,3 +85,24 @@ def test_temperature_is_taken_from_the_nearest_hour_when_missing():
 def test_missing_weather_is_an_error():
     with pytest.raises(ValueError, match="no weather table"):
         attach_temperature(_forecast().drop(columns="temperature_c"))
+
+
+def test_only_the_run_of_cold_days_is_a_cold_snap():
+    inside = cold_snap_mask(_forecast())
+    assert inside.sum() == 4 * 48
+    assert inside.iloc[:192].all()
+    assert not inside.iloc[192:].any()
+
+
+def test_a_short_cold_spell_is_not_a_cold_snap():
+    frame = _forecast()
+    frame.loc[frame.index[:96], "temperature_c"] = 10.0  # only two cold days remain
+    assert cold_snap_mask(frame).sum() == 0
+
+
+def test_forecast_under_predicts_in_the_cold_snap_but_not_elsewhere():
+    table = cold_snap_bias(_forecast(), "xgboost").set_index("period")
+    assert table.loc["cold snap", "bias_kwh"] == pytest.approx(-3.0)
+    assert bool(table.loc["cold snap", "under_predicts"]) is True
+    assert table.loc["other days", "bias_kwh"] == pytest.approx((-1.0 + 0.0 + 0.0 + 5.0) / 4)
+    assert bool(table.loc["other days", "under_predicts"]) is False
