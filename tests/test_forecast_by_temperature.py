@@ -44,3 +44,29 @@ def _forecast() -> pd.DataFrame:
             "temperature_c": temperature,
         }
     )
+
+
+def test_temperatures_fall_in_left_closed_bands():
+    bands = temperature_band(pd.Series([-0.1, 0.0, 4.9, 5.0, 14.9, 15.0, 30.0])).astype(str).tolist()
+    assert bands[0].startswith("freezing")
+    assert bands[1].startswith("cold")
+    assert bands[3].startswith("cool")
+    assert bands[5].startswith("warm")
+    assert bands[6].startswith("warm")
+
+
+def test_bias_in_each_band_is_the_known_offset():
+    table = error_table(_forecast(), "xgboost").set_index("band")
+    assert table["n"].tolist() == [192] * 5
+    assert table["bias_kwh"].tolist() == pytest.approx([-3.0, -1.0, 0.0, 0.0, 5.0])
+    assert table["mae_kwh"].tolist() == pytest.approx([3.0, 1.0, 0.0, 0.0, 5.0])
+    assert table["rmse_kwh"].iloc[0] == pytest.approx(3.0)
+    assert table["share_under"].iloc[0] == 1.0
+    assert table["bias_pct"].iloc[0] == pytest.approx(100 * -3.0 / 11.0)
+
+
+def test_percentage_error_ignores_near_zero_demand():
+    frame = _forecast()
+    frame.loc[frame.index[:10], "actual"] = 0.0
+    table = error_table(frame, "xgboost")
+    assert table["mape_pct"].notna().all()
