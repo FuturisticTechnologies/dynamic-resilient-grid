@@ -1,0 +1,23 @@
+"""Holiday and special-day demand effect (DRG-230).
+
+Daily demand per neighbourhood is compared on bank holidays, school holidays and in
+Christmas week with comparable normal days: the same weekday type (weekday, Saturday or
+Sunday) in the same month. The effect is the ratio of the special day mean to the mean of
+its comparable days, with the number of days behind it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from drg.analysis.report_io import data_period, update_run_report, write_report_table
+from drg.data.uk_calendar import bank_holiday_mask
+
+CHRISTMAS_WEEK = ((12, 24), (12, 31))  # inclusive (month, day) bounds
+MIN_COMPARABLE_DAYS = 5  # fewer comparable days than this and the ratio is not reported
+MIN_SPECIAL_DAYS = 2
+SCHOOL_HOLIDAY_COLUMN = "is_school_holiday"
