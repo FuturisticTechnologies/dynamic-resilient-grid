@@ -48,3 +48,10 @@ and is only judged when it holds at least 10 stress half-hours.
 `forecast_alert_reliability.csv` and a `forecast_by_temperature` section in
 `run_report.json` with the answer on cold snaps, the unreliable bands and the dates
 of the data.
+## Reading the tables
+
+* A negative `bias_kwh` or `bias_pct` means the forecast is below the actual demand.
+* `share_under` near 0.5 means errors are balanced; near 1.0 means the forecast is
+  nearly always low in that band.
+* A band with few half-hours (see `n`) should be read with care; the cold snap flag
+  needs both a bias beyond 2% and a t statistic below -2.
