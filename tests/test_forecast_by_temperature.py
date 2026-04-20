@@ -27,19 +27,20 @@ DAYS = [(-3.0, -3.0), (3.0, -1.0), (7.0, 0.0), (12.0, 0.0), (18.0, 5.0)]
 
 
 def _forecast() -> pd.DataFrame:
-    """Twenty days, four per band. Actual alternates between 14 (stress) and 8; the forecast adds the band offset."""
+    """Twenty days, four per band. Actual is 14 (stress) or 8; the forecast adds the band offset and noise."""
     stamps = pd.date_range("2013-01-07", periods=20 * 48, freq="30min")
     day = np.arange(len(stamps)) // 48
     slot = np.arange(len(stamps)) % 48
     actual = np.where(slot < 24, 14.0, 8.0)
     temperature = np.array([DAYS[d // 4][0] for d in day])
     offset = np.array([DAYS[d // 4][1] for d in day])
+    jitter = np.where(slot % 2 == 0, 0.5, -0.5)  # keeps the mean bias exact but gives the errors a spread
     return pd.DataFrame(
         {
             "timestamp": stamps,
             "neighbourhood_id": "N01",
             "actual": actual,
-            "xgboost": actual + offset,
+            "xgboost": actual + offset + jitter,
             "ridge": actual + 1.0,
             "temperature_c": temperature,
         }
@@ -59,8 +60,8 @@ def test_bias_in_each_band_is_the_known_offset():
     table = error_table(_forecast(), "xgboost").set_index("band")
     assert table["n"].tolist() == [192] * 5
     assert table["bias_kwh"].tolist() == pytest.approx([-3.0, -1.0, 0.0, 0.0, 5.0])
-    assert table["mae_kwh"].tolist() == pytest.approx([3.0, 1.0, 0.0, 0.0, 5.0])
-    assert table["rmse_kwh"].iloc[0] == pytest.approx(3.0)
+    assert table["mae_kwh"].tolist() == pytest.approx([3.0, 1.0, 0.5, 0.5, 5.0])
+    assert table["rmse_kwh"].iloc[0] == pytest.approx(np.sqrt(9.25))
     assert table["share_under"].iloc[0] == 1.0
     assert table["bias_pct"].iloc[0] == pytest.approx(100 * -3.0 / 11.0)
 
