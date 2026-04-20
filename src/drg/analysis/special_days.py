@@ -21,3 +21,14 @@ CHRISTMAS_WEEK = ((12, 24), (12, 31))  # inclusive (month, day) bounds
 MIN_COMPARABLE_DAYS = 5  # fewer comparable days than this and the ratio is not reported
 MIN_SPECIAL_DAYS = 2
 SCHOOL_HOLIDAY_COLUMN = "is_school_holiday"
+
+
+def daily_demand(frame: pd.DataFrame) -> pd.DataFrame:
+    """Total kWh per neighbourhood and calendar day, with the half-hours that day."""
+    data = frame.assign(date=pd.to_datetime(frame["timestamp"]).dt.normalize())
+    daily = (
+        data.groupby(["neighbourhood_id", "date"])
+        .agg(demand_kwh=("demand_kwh", "sum"), n_half_hours=("demand_kwh", "size"))
+        .reset_index()
+    )
+    return daily
