@@ -119,6 +119,7 @@ def effect_table(
                     "effect_ratio": float(part["ratio"].mean()),
                     "effect_pct": float(100.0 * (part["ratio"].mean() - 1.0)),
                     "ratio_std": float(part["ratio"].std(ddof=1)),
+                    "ratio_se": float(part["ratio"].std(ddof=1) / np.sqrt(len(part))),
                 }
             )
     return pd.DataFrame(rows, columns=_EFFECT_COLUMNS)
@@ -132,4 +133,5 @@ _EFFECT_COLUMNS = [
     "effect_ratio",
     "effect_pct",
     "ratio_std",
+    "ratio_se",
 ]
