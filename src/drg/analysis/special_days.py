@@ -135,3 +135,23 @@ _EFFECT_COLUMNS = [
     "ratio_std",
     "ratio_se",
 ]
+
+
+def overall_effect(table: pd.DataFrame) -> pd.DataFrame:
+    """Effect per special class across neighbourhoods, weighted by the number of special days."""
+    rows = []
+    for special, part in table.groupby("special"):
+        weights = part["n_special_days"]
+        ratio = float(np.average(part["effect_ratio"], weights=weights))
+        rows.append(
+            {
+                "special": special,
+                "n_neighbourhoods": int(len(part)),
+                "n_special_days": int(weights.sum()),
+                "effect_ratio": ratio,
+                "effect_pct": 100.0 * (ratio - 1.0),
+                "lowest_neighbourhood_pct": float(part["effect_pct"].min()),
+                "highest_neighbourhood_pct": float(part["effect_pct"].max()),
+            }
+        )
+    return pd.DataFrame(rows)
