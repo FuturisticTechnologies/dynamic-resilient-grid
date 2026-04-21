@@ -62,3 +62,22 @@ def school_holiday_dates(path: str | Path) -> set[pd.Timestamp]:
     """Dates from a calendar file with a ``date`` column (one row per school holiday day)."""
     table = pd.read_csv(path, parse_dates=["date"])
     return set(table["date"].dt.normalize())
+
+
+def classify_days(daily: pd.DataFrame, school_holidays: set[pd.Timestamp] | None = None) -> pd.DataFrame:
+    """Add ``day_type``, ``special`` (bank_holiday, christmas_week, school_holiday or normal), month.
+
+    A day takes the first class that applies, in that order, so Christmas Day is a bank holiday
+    and is not counted again in Christmas week.
+    """
+    out = daily.copy()
+    dates = pd.to_datetime(out["date"])
+    out["day_type"] = day_type(dates)
+    out["month"] = dates.dt.month
+    bank = bank_holiday_mask(pd.DatetimeIndex(dates))
+    xmas = christmas_week_mask(dates).to_numpy()
+    school = dates.isin(list(school_holidays or [])).to_numpy()
+    out["special"] = np.select(
+        [bank, xmas, school], ["bank_holiday", "christmas_week", "school_holiday"], "normal"
+    )
+    return out
