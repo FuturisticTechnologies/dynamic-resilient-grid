@@ -155,3 +155,20 @@ def overall_effect(table: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def christmas_day_profile(days: pd.DataFrame) -> pd.DataFrame:
+    """Mean demand on each day of Christmas week against the January-to-November weekday mean."""
+    base = days[(days["special"] == "normal") & (days["day_type"] == "weekday")]
+    base_mean = base.groupby("neighbourhood_id")["demand_kwh"].mean().rename("weekday_mean_kwh")
+    xmas = days[days["special"].isin(["christmas_week", "bank_holiday"]) & (days["month"] == 12)].copy()
+    xmas = xmas[pd.to_datetime(xmas["date"]).dt.day >= 24]
+    xmas = xmas.merge(base_mean, on="neighbourhood_id")
+    xmas["day"] = pd.to_datetime(xmas["date"]).dt.strftime("%d %b")
+    out = (
+        xmas.groupby("day")
+        .agg(demand_kwh=("demand_kwh", "mean"), weekday_mean_kwh=("weekday_mean_kwh", "mean"))
+        .reset_index()
+    )
+    out["ratio_to_weekday"] = out["demand_kwh"] / out["weekday_mean_kwh"]
+    return out
