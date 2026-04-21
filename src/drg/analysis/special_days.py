@@ -40,3 +40,25 @@ def complete_days(daily: pd.DataFrame, expected: int = 48) -> pd.DataFrame:
     A short or partial day would look like a low-demand day and bias the comparison.
     """
     return daily[daily["n_half_hours"] == expected].reset_index(drop=True)
+
+
+def day_type(dates: pd.Series) -> pd.Series:
+    """weekday, saturday or sunday."""
+    weekday = pd.to_datetime(dates).dt.dayofweek
+    return pd.Series(
+        np.select([weekday == 5, weekday == 6], ["saturday", "sunday"], "weekday"), index=dates.index
+    )
+
+
+def christmas_week_mask(dates: pd.Series) -> pd.Series:
+    """True from 24 December to 31 December."""
+    stamps = pd.to_datetime(dates)
+    key = stamps.dt.month * 100 + stamps.dt.day
+    (m0, d0), (m1, d1) = CHRISTMAS_WEEK
+    return (key >= m0 * 100 + d0) & (key <= m1 * 100 + d1)
+
+
+def school_holiday_dates(path: str | Path) -> set[pd.Timestamp]:
+    """Dates from a calendar file with a ``date`` column (one row per school holiday day)."""
+    table = pd.read_csv(path, parse_dates=["date"])
+    return set(table["date"].dt.normalize())
