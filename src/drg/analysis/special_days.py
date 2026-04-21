@@ -81,3 +81,20 @@ def classify_days(daily: pd.DataFrame, school_holidays: set[pd.Timestamp] | None
         [bank, xmas, school], ["bank_holiday", "christmas_week", "school_holiday"], "normal"
     )
     return out
+
+
+def effect_for_class(days: pd.DataFrame, special: str) -> pd.DataFrame:
+    """Mean demand on ``special`` days against normal days of the same day type and month.
+
+    Each special day is matched to the mean of normal days with its day type and month in the same
+    neighbourhood; the effect is the mean of those ratios (1.10 is 10% above normal).
+    """
+    normal = days[days["special"] == "normal"]
+    base = normal.groupby(["neighbourhood_id", "day_type", "month"])["demand_kwh"].agg(["mean", "size"])
+    base = base.rename(columns={"mean": "normal_kwh", "size": "n_comparable"}).reset_index()
+    chosen = days[days["special"] == special].merge(
+        base, on=["neighbourhood_id", "day_type", "month"], how="left"
+    )
+    chosen = chosen[chosen["n_comparable"] >= MIN_COMPARABLE_DAYS]
+    chosen = chosen.assign(ratio=chosen["demand_kwh"] / chosen["normal_kwh"])
+    return chosen
