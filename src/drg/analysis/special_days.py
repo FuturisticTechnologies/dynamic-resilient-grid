@@ -32,3 +32,11 @@ def daily_demand(frame: pd.DataFrame) -> pd.DataFrame:
         .reset_index()
     )
     return daily
+
+
+def complete_days(daily: pd.DataFrame, expected: int = 48) -> pd.DataFrame:
+    """Days with all half-hours present; clock-change days (46 or 50) and gaps are left out.
+
+    A short or partial day would look like a low-demand day and bias the comparison.
+    """
+    return daily[daily["n_half_hours"] == expected].reset_index(drop=True)
