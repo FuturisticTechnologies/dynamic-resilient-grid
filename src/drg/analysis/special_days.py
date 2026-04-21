@@ -98,3 +98,38 @@ def effect_for_class(days: pd.DataFrame, special: str) -> pd.DataFrame:
     chosen = chosen[chosen["n_comparable"] >= MIN_COMPARABLE_DAYS]
     chosen = chosen.assign(ratio=chosen["demand_kwh"] / chosen["normal_kwh"])
     return chosen
+
+
+def effect_table(
+    days: pd.DataFrame, classes: tuple[str, ...] = ("bank_holiday", "school_holiday", "christmas_week")
+) -> pd.DataFrame:
+    """Mean ratio, spread and day count per neighbourhood and special class."""
+    rows = []
+    for special in classes:
+        matched = effect_for_class(days, special)
+        for nid, part in matched.groupby("neighbourhood_id"):
+            if len(part) < MIN_SPECIAL_DAYS:
+                continue
+            rows.append(
+                {
+                    "neighbourhood_id": nid,
+                    "special": special,
+                    "n_special_days": int(len(part)),
+                    "mean_comparable_days": float(part["n_comparable"].mean()),
+                    "effect_ratio": float(part["ratio"].mean()),
+                    "effect_pct": float(100.0 * (part["ratio"].mean() - 1.0)),
+                    "ratio_std": float(part["ratio"].std(ddof=1)),
+                }
+            )
+    return pd.DataFrame(rows, columns=_EFFECT_COLUMNS)
+
+
+_EFFECT_COLUMNS = [
+    "neighbourhood_id",
+    "special",
+    "n_special_days",
+    "mean_comparable_days",
+    "effect_ratio",
+    "effect_pct",
+    "ratio_std",
+]
