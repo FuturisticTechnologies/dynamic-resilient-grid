@@ -110,3 +110,40 @@ def test_thin_evidence_flag_when_few_special_days():
     overall = overall_effect(effect_table(_days()))
     flags = overall.set_index("special")["thin_evidence"]
     assert bool(flags["school_holiday"]) is True  # 5 days is under the threshold of 8
+
+
+def test_christmas_profile_is_relative_to_a_normal_weekday():
+    profile = christmas_day_profile(_days()).set_index("day")
+    assert profile.loc["25 Dec", "ratio_to_weekday"] == pytest.approx(1.2)
+    assert profile.loc["27 Dec", "ratio_to_weekday"] == pytest.approx(1.0)
+
+
+def test_school_calendar_file_is_read(tmp_path):
+    path = tmp_path / "school.csv"
+    pd.DataFrame({"date": ["2013-03-18", "2013-03-19"]}).to_csv(path, index=False)
+    assert school_holiday_dates(path) == {pd.Timestamp("2013-03-18"), pd.Timestamp("2013-03-19")}
+
+
+def test_report_has_effects_and_the_data_period(tmp_path):
+    result = write_special_day_report(_frame(), tmp_path, school_holidays=SCHOOL)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["special_day_effect"]
+    assert section["effect_pct"]["school_holiday"] == pytest.approx(-20.0)
+    assert section["school_holidays_supplied"] is True
+    assert section["data_period"] == {"start": "2013-01-01", "end": "2013-12-31"}
+    assert (tmp_path / "special_day_effect_overall.csv").exists()
+    assert not result["by_neighbourhood"].empty
+
+
+def test_without_a_school_calendar_the_report_says_so(tmp_path):
+    write_special_day_report(_frame(), tmp_path)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["special_day_effect"]
+    assert section["school_holidays_supplied"] is False
+    assert "school_holiday" not in section["effect_pct"]
+
+
+def test_clock_change_days_are_not_counted_as_low_demand_days(tmp_path):
+    frame = _frame()
+    date = frame["timestamp"].dt.normalize()
+    frame = frame[~((date == "2013-03-31") & (frame["timestamp"].dt.hour == 1))]  # 46 half-hours that day
+    result = write_special_day_report(frame, tmp_path)
+    assert result["summary"]["days_dropped_incomplete"] == 1
