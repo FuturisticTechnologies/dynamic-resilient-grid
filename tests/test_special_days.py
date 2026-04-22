@@ -64,3 +64,26 @@ def test_christmas_day_is_a_bank_holiday_not_christmas_week():
     assert days.loc["2013-12-30", "special"] == "christmas_week"
     assert days.loc["2013-03-20", "special"] == "school_holiday"
     assert days.loc["2013-06-12", "special"] == "normal"
+
+
+def _days():
+    return classify_days(complete_days(daily_demand(_frame())), SCHOOL)
+
+
+def test_school_holiday_effect_is_minus_twenty_percent():
+    table = effect_table(_days()).set_index("special")
+    assert table.loc["school_holiday", "effect_ratio"] == pytest.approx(0.8)
+    assert table.loc["school_holiday", "effect_pct"] == pytest.approx(-20.0)
+    assert table.loc["school_holiday", "n_special_days"] == 5
+
+
+def test_comparable_days_share_day_type_and_month():
+    matched = effect_for_class(_days(), "school_holiday")
+    assert (matched["n_comparable"] >= 5).all()
+    assert matched["normal_kwh"].eq(12.0).all()
+
+
+def test_a_special_day_with_few_comparable_days_is_skipped():
+    frame = _frame(pd.date_range("2013-12-20", "2013-12-31"))
+    days = classify_days(complete_days(daily_demand(frame)), None)
+    assert effect_for_class(days, "bank_holiday").empty  # only a few normal days in December here
