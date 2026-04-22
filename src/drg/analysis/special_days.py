@@ -20,6 +20,7 @@ from drg.data.uk_calendar import bank_holiday_mask
 CHRISTMAS_WEEK = ((12, 24), (12, 31))  # inclusive (month, day) bounds
 MIN_COMPARABLE_DAYS = 5  # fewer comparable days than this and the ratio is not reported
 MIN_SPECIAL_DAYS = 2
+MIN_THIN_DAYS = 8  # fewer special days than this in total: treat the effect as indicative only
 SCHOOL_HOLIDAY_COLUMN = "is_school_holiday"
 
 
@@ -152,6 +153,7 @@ def overall_effect(table: pd.DataFrame) -> pd.DataFrame:
                 "effect_pct": 100.0 * (ratio - 1.0),
                 "lowest_neighbourhood_pct": float(part["effect_pct"].min()),
                 "highest_neighbourhood_pct": float(part["effect_pct"].max()),
+                "thin_evidence": bool(weights.sum() < MIN_THIN_DAYS),
             }
         )
     return pd.DataFrame(rows)
