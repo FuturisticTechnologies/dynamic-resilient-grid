@@ -193,6 +193,7 @@ def write_special_day_report(
     summary = {
         "effect_pct": {r.special: round(r.effect_pct, 2) for r in overall.itertuples()},
         "n_special_days": {r.special: int(r.n_special_days) for r in overall.itertuples()},
+        "thin_evidence": [r.special for r in overall.itertuples() if r.thin_evidence],
         "school_holidays_supplied": bool(school_holidays),
         "days_dropped_incomplete": int(len(daily_demand(frame)) - len(complete_days(daily_demand(frame)))),
     }
