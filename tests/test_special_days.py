@@ -87,3 +87,26 @@ def test_a_special_day_with_few_comparable_days_is_skipped():
     frame = _frame(pd.date_range("2013-12-20", "2013-12-31"))
     days = classify_days(complete_days(daily_demand(frame)), None)
     assert effect_for_class(days, "bank_holiday").empty  # only a few normal days in December here
+
+
+def test_overall_effect_weights_by_special_days():
+    table = pd.DataFrame(
+        {
+            "neighbourhood_id": ["A", "B"],
+            "special": ["bank_holiday", "bank_holiday"],
+            "n_special_days": [8, 2],
+            "effect_ratio": [1.0, 2.0],
+            "effect_pct": [0.0, 100.0],
+        }
+    )
+    overall = overall_effect(table).iloc[0]
+    assert overall["effect_ratio"] == pytest.approx(1.2)
+    assert overall["n_special_days"] == 10
+    assert overall["lowest_neighbourhood_pct"] == 0.0
+    assert overall["highest_neighbourhood_pct"] == 100.0
+
+
+def test_thin_evidence_flag_when_few_special_days():
+    overall = overall_effect(effect_table(_days()))
+    flags = overall.set_index("special")["thin_evidence"]
+    assert bool(flags["school_holiday"]) is True  # 5 days is under the threshold of 8
