@@ -34,3 +34,33 @@ def _frame(days: pd.DatetimeIndex | None = None, kwh_per_half_hour: float = 0.25
     frame.loc[date == pd.Timestamp("2013-12-25"), "demand_kwh"] = 0.30  # Christmas Day is 20% higher
     frame.loc[date.isin(SCHOOL), "demand_kwh"] = 0.20  # school holiday is 20% lower
     return frame
+
+
+def test_daily_demand_sums_half_hours():
+    daily = daily_demand(_frame(pd.date_range("2013-02-01", periods=3)))
+    assert daily["demand_kwh"].tolist() == pytest.approx([12.0] * 3)
+    assert daily["n_half_hours"].tolist() == [48] * 3
+
+
+def test_incomplete_days_are_dropped():
+    frame = _frame(pd.date_range("2013-02-01", periods=3))
+    frame = frame.drop(frame.index[:5])  # first day has 43 half-hours
+    daily = complete_days(daily_demand(frame))
+    assert len(daily) == 2
+    assert daily["n_half_hours"].eq(48).all()
+
+
+def test_day_types_and_christmas_week():
+    dates = pd.Series(pd.to_datetime(["2013-02-01", "2013-02-02", "2013-02-03"]))
+    assert day_type(dates).tolist() == ["weekday", "saturday", "sunday"]
+    xmas = pd.Series(pd.to_datetime(["2013-12-23", "2013-12-24", "2013-12-31", "2014-01-01"]))
+    assert christmas_week_mask(xmas).tolist() == [False, True, True, False]
+
+
+def test_christmas_day_is_a_bank_holiday_not_christmas_week():
+    days = classify_days(complete_days(daily_demand(_frame())), SCHOOL).set_index("date")
+    assert days.loc["2013-12-25", "special"] == "bank_holiday"
+    assert days.loc["2013-12-24", "special"] == "christmas_week"
+    assert days.loc["2013-12-30", "special"] == "christmas_week"
+    assert days.loc["2013-03-20", "special"] == "school_holiday"
+    assert days.loc["2013-06-12", "special"] == "normal"
