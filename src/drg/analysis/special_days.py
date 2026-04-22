@@ -172,3 +172,29 @@ def christmas_day_profile(days: pd.DataFrame) -> pd.DataFrame:
     )
     out["ratio_to_weekday"] = out["demand_kwh"] / out["weekday_mean_kwh"]
     return out
+
+
+def write_special_day_report(
+    frame: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    school_holidays: set[pd.Timestamp] | None = None,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write the effect tables and add a ``special_day_effect`` section to the run report."""
+    days = classify_days(complete_days(daily_demand(frame)), school_holidays)
+    table = effect_table(days)
+    overall = overall_effect(table)
+    write_report_table(table, report_dir, "special_day_effect_by_neighbourhood")
+    write_report_table(overall, report_dir, "special_day_effect_overall")
+    write_report_table(christmas_day_profile(days), report_dir, "christmas_week_profile")
+    summary = {
+        "effect_pct": {r.special: round(r.effect_pct, 2) for r in overall.itertuples()},
+        "n_special_days": {r.special: int(r.n_special_days) for r in overall.itertuples()},
+        "school_holidays_supplied": bool(school_holidays),
+        "days_dropped_incomplete": int(len(daily_demand(frame)) - len(complete_days(daily_demand(frame)))),
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json", "special_day_effect", summary, data_period(frame)
+    )
+    return {"days": days, "by_neighbourhood": table, "overall": overall, "summary": summary}
