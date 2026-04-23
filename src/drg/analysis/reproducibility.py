@@ -28,3 +28,11 @@ IDENTICAL = "identical"
 WITHIN_TOLERANCE = "within tolerance"
 DIFFERENT = "different"
 MISSING = "missing in one run"
+
+
+def frame_digest(frame: pd.DataFrame) -> str:
+    """SHA-256 of the table content: column names, dtypes and values in row order."""
+    hasher = hashlib.sha256()
+    hasher.update("|".join(f"{c}:{frame[c].dtype}" for c in frame.columns).encode("utf-8"))
+    hasher.update(pd.util.hash_pandas_object(frame, index=False).to_numpy().tobytes())
+    return hasher.hexdigest()
