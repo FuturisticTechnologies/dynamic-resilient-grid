@@ -163,3 +163,33 @@ def sub_seeds(master_seed: int, names: list[str]) -> dict[str, int]:
     ordered = sorted(names)
     children = np.random.SeedSequence(master_seed).spawn(len(ordered))
     return {name: int(child.generate_state(1)[0]) for name, child in zip(ordered, children)}
+
+
+def reproducibility_report(
+    run: RunFunction,
+    master_seed: int,
+    report_dir: str | Path,
+    *,
+    other_seed: int | None = None,
+    rtol: float = DEFAULT_RTOL,
+    atol: float = DEFAULT_ATOL,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Same-seed twice, then a different seed; write both tables and a ``reproducibility`` run report section."""
+    other = master_seed + 1 if other_seed is None else other_seed
+    baseline = run(master_seed)
+    same = compare_outputs(baseline, run(master_seed), rtol, atol)
+    same.insert(0, "check", "same seed")
+    different = other_seed_check(run, master_seed, other, baseline=baseline)
+    write_report_table(same, report_dir, "reproducibility_same_seed")
+    write_report_table(different, report_dir, "reproducibility_other_seed")
+    summary = {
+        "master_seed": master_seed,
+        "other_seed": other,
+        "rtol": rtol,
+        "atol": atol,
+        **verdict(same, different),
+    }
+    period = {"start": pd.Timestamp.now().date().isoformat(), "end": pd.Timestamp.now().date().isoformat()}
+    update_run_report(run_report or Path(report_dir) / "run_report.json", "reproducibility", summary, period)
+    return {"same_seed": same, "other_seed": different, "summary": summary}
