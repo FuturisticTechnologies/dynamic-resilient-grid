@@ -173,9 +173,13 @@ def reproducibility_report(
     other_seed: int | None = None,
     rtol: float = DEFAULT_RTOL,
     atol: float = DEFAULT_ATOL,
+    run_date: str | None = None,
     run_report: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Same-seed twice, then a different seed; write both tables and a ``reproducibility`` run report section."""
+    """Same-seed twice, then a different seed; write both tables and a ``reproducibility`` run report section.
+
+    ``run_date`` (YYYY-MM-DD) is the day of the run; it defaults to today.
+    """
     other = master_seed + 1 if other_seed is None else other_seed
     baseline = run(master_seed)
     same = compare_outputs(baseline, run(master_seed), rtol, atol)
@@ -190,6 +194,7 @@ def reproducibility_report(
         "atol": atol,
         **verdict(same, different),
     }
-    period = {"start": pd.Timestamp.now().date().isoformat(), "end": pd.Timestamp.now().date().isoformat()}
+    day = run_date or pd.Timestamp.now().date().isoformat()
+    period = {"start": day, "end": day}
     update_run_report(run_report or Path(report_dir) / "run_report.json", "reproducibility", summary, period)
     return {"same_seed": same, "other_seed": different, "summary": summary}
