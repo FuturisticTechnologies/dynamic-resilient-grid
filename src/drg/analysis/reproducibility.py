@@ -198,3 +198,14 @@ def reproducibility_report(
     period = {"start": day, "end": day}
     update_run_report(run_report or Path(report_dir) / "run_report.json", "reproducibility", summary, period)
     return {"same_seed": same, "other_seed": different, "summary": summary}
+
+
+def load_output_folder(folder: str | Path) -> dict[str, pd.DataFrame]:
+    """Every CSV and parquet file in ``folder`` as a table named by its file stem."""
+    outputs: dict[str, pd.DataFrame] = {}
+    for path in sorted(Path(folder).iterdir()):
+        if path.suffix == ".csv":
+            outputs[path.stem] = pd.read_csv(path)
+        elif path.suffix == ".parquet":
+            outputs[path.stem] = pd.read_parquet(path)
+    return outputs
