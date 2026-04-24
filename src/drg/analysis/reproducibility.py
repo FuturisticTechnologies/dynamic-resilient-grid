@@ -36,3 +36,47 @@ def frame_digest(frame: pd.DataFrame) -> str:
     hasher.update("|".join(f"{c}:{frame[c].dtype}" for c in frame.columns).encode("utf-8"))
     hasher.update(pd.util.hash_pandas_object(frame, index=False).to_numpy().tobytes())
     return hasher.hexdigest()
+
+
+def cell_differences(
+    left: pd.DataFrame, right: pd.DataFrame, rtol: float = DEFAULT_RTOL, atol: float = DEFAULT_ATOL
+) -> dict[str, Any]:
+    """Number of differing cells and the largest absolute and relative difference.
+
+    Tables with different shapes or columns are different without a cell count.
+    """
+    if list(left.columns) != list(right.columns) or left.shape != right.shape:
+        return {
+            "same_shape": False,
+            "n_cells": int(left.size),
+            "n_different": None,
+            "max_abs_diff": None,
+            "max_rel_diff": None,
+        }
+    different = 0
+    max_abs = 0.0
+    max_rel = 0.0
+    for column in left.columns:
+        a, b = left[column].reset_index(drop=True), right[column].reset_index(drop=True)
+        if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(b):
+            av, bv = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
+            both_nan = np.isnan(av) & np.isnan(bv)
+            close = np.isclose(av, bv, rtol=rtol, atol=atol, equal_nan=True) | both_nan
+            different += int((~close).sum())
+            diff = np.abs(av - bv)[~both_nan]
+            if diff.size:
+                max_abs = max(max_abs, float(np.nanmax(diff)))
+                scale = np.maximum(np.abs(av), np.abs(bv))[~both_nan]
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    rel = np.where(scale > 0, diff / scale, 0.0)
+                max_rel = max(max_rel, float(np.nanmax(rel)))
+        else:
+            equal = (a == b) | (a.isna() & b.isna())
+            different += int((~equal).sum())
+    return {
+        "same_shape": True,
+        "n_cells": int(left.size),
+        "n_different": different,
+        "max_abs_diff": max_abs,
+        "max_rel_diff": max_rel,
+    }
