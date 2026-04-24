@@ -154,3 +154,10 @@ def verdict(same_seed: pd.DataFrame, other_seed: pd.DataFrame) -> dict[str, Any]
         "outputs_that_changed_with_seed": moved,
         "seed_insensitive_outputs": other_seed[other_seed["seed_insensitive"]]["output"].tolist(),
     }
+
+
+def sub_seeds(master_seed: int, names: list[str]) -> dict[str, int]:
+    """A stable seed per stage name from the master seed, independent of the order of ``names``."""
+    ordered = sorted(names)
+    children = np.random.SeedSequence(master_seed).spawn(len(ordered))
+    return {name: int(child.generate_state(1)[0]) for name, child in zip(ordered, children)}
