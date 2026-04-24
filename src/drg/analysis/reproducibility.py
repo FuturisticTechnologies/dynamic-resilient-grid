@@ -141,3 +141,16 @@ def other_seed_check(
     table.insert(0, "check", "different seed")
     table["seed_insensitive"] = table["status"] == IDENTICAL
     return table
+
+
+def verdict(same_seed: pd.DataFrame, other_seed: pd.DataFrame) -> dict[str, Any]:
+    """Reproducible when every output is unchanged by a repeat run; seed is used when some output moved."""
+    failed = same_seed[same_seed["status"].isin([DIFFERENT, MISSING])]["output"].tolist()
+    moved = other_seed[other_seed["status"] == DIFFERENT]["output"].tolist()
+    return {
+        "reproducible": not failed,
+        "outputs_that_changed_on_repeat": failed,
+        "seed_has_an_effect": bool(moved),
+        "outputs_that_changed_with_seed": moved,
+        "seed_insensitive_outputs": other_seed[other_seed["seed_insensitive"]]["output"].tolist(),
+    }
