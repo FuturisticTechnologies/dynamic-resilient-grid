@@ -124,3 +124,20 @@ def same_seed_check(
     table = compare_outputs(first, second, rtol, atol)
     table.insert(0, "check", "same seed")
     return table
+
+
+def other_seed_check(
+    run: RunFunction, seed: int, other_seed: int, baseline: Outputs | None = None
+) -> pd.DataFrame:
+    """Compare ``run(seed)`` with ``run(other_seed)``; an output that did not change is flagged.
+
+    Outputs that do not use randomness (for example the cleaned input) legitimately stay the same,
+    so ``seed_insensitive`` is a list to read, not a failure.
+    """
+    if other_seed == seed:
+        raise ValueError("the second seed must differ from the master seed")
+    first = baseline if baseline is not None else run(seed)
+    table = compare_outputs(first, run(other_seed))
+    table.insert(0, "check", "different seed")
+    table["seed_insensitive"] = table["status"] == IDENTICAL
+    return table
