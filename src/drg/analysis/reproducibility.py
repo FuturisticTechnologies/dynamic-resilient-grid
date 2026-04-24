@@ -80,3 +80,36 @@ def cell_differences(
         "max_abs_diff": max_abs,
         "max_rel_diff": max_rel,
     }
+
+
+def compare_outputs(
+    first: Outputs, second: Outputs, rtol: float = DEFAULT_RTOL, atol: float = DEFAULT_ATOL
+) -> pd.DataFrame:
+    """One row per output name found in either run, with its status and differences."""
+    rows = []
+    for name in sorted(set(first) | set(second)):
+        if name not in first or name not in second:
+            rows.append(
+                {
+                    "output": name,
+                    "status": MISSING,
+                    "n_cells": None,
+                    "n_different": None,
+                    "max_abs_diff": None,
+                    "max_rel_diff": None,
+                }
+            )
+            continue
+        stats = cell_differences(first[name], second[name], rtol, atol)
+        if not stats["same_shape"]:
+            status = DIFFERENT
+        elif frame_digest(first[name]) == frame_digest(second[name]):
+            status = IDENTICAL
+        elif stats["n_different"] == 0:
+            status = WITHIN_TOLERANCE
+        else:
+            status = DIFFERENT
+        rows.append(
+            {"output": name, "status": status, **{k: v for k, v in stats.items() if k != "same_shape"}}
+        )
+    return pd.DataFrame(rows)
