@@ -113,3 +113,14 @@ def compare_outputs(
             {"output": name, "status": status, **{k: v for k, v in stats.items() if k != "same_shape"}}
         )
     return pd.DataFrame(rows)
+
+
+def same_seed_check(
+    run: RunFunction, seed: int, rtol: float = DEFAULT_RTOL, atol: float = DEFAULT_ATOL
+) -> pd.DataFrame:
+    """Run ``run(seed)`` twice and compare every output."""
+    first = run(seed)
+    second = run(seed)
+    table = compare_outputs(first, second, rtol, atol)
+    table.insert(0, "check", "same seed")
+    return table
