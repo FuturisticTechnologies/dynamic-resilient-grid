@@ -42,3 +42,30 @@ def drifting_run(seed: int) -> dict[str, pd.DataFrame]:
     _calls["n"] += 1
     rng = np.random.default_rng(_calls["n"])
     return {"demand": pd.DataFrame({"kwh": rng.normal(size=5)})}
+
+
+def test_digest_is_stable_and_sensitive():
+    frame = pd.DataFrame({"a": [1.0, 2.0], "b": ["x", "y"]})
+    assert frame_digest(frame) == frame_digest(frame.copy())
+    assert frame_digest(frame) != frame_digest(frame.assign(a=[1.0, 2.0000001]))
+    assert frame_digest(frame) != frame_digest(frame.rename(columns={"a": "c"}))
+
+
+def test_cell_differences_counts_and_sizes():
+    left = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": ["x", "y", "z"]})
+    right = pd.DataFrame({"a": [1.0, 2.5, 3.0], "b": ["x", "y", "w"]})
+    stats = cell_differences(left, right)
+    assert stats["n_different"] == 2
+    assert stats["max_abs_diff"] == pytest.approx(0.5)
+    assert stats["max_rel_diff"] == pytest.approx(0.5 / 2.5)
+
+
+def test_nan_in_the_same_place_is_not_a_difference():
+    left = pd.DataFrame({"a": [1.0, np.nan]})
+    assert cell_differences(left, left.copy())["n_different"] == 0
+
+
+def test_different_shape_has_no_cell_count():
+    stats = cell_differences(pd.DataFrame({"a": [1, 2]}), pd.DataFrame({"a": [1, 2, 3]}))
+    assert stats["same_shape"] is False
+    assert stats["n_different"] is None
