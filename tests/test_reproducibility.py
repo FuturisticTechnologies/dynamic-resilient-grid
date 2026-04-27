@@ -89,3 +89,26 @@ def test_status_identical_tolerance_different_and_missing():
     assert table.loc["w", "status"] == MISSING
     strict = compare_outputs(base, other).set_index("output")
     assert strict.loc["y", "status"] == DIFFERENT
+
+
+def test_seeded_run_repeats_exactly():
+    table = same_seed_check(seeded_run, 42)
+    assert set(table["status"]) == {IDENTICAL}
+    assert (table["check"] == "same seed").all()
+
+
+def test_a_run_that_ignores_its_seed_does_not_repeat():
+    table = same_seed_check(drifting_run, 42)
+    assert table["status"].tolist() == [DIFFERENT]
+
+
+def test_other_seed_changes_random_outputs_only():
+    table = other_seed_check(seeded_run, 42, 43).set_index("output")
+    assert table.loc["demand", "status"] == DIFFERENT
+    assert bool(table.loc["demand", "seed_insensitive"]) is False
+    assert bool(table.loc["thresholds", "seed_insensitive"]) is True
+
+
+def test_other_seed_must_differ():
+    with pytest.raises(ValueError, match="must differ"):
+        other_seed_check(seeded_run, 42, 42)
