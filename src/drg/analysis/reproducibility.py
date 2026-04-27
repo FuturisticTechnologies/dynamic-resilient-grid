@@ -209,3 +209,18 @@ def load_output_folder(folder: str | Path) -> dict[str, pd.DataFrame]:
         elif path.suffix == ".parquet":
             outputs[path.stem] = pd.read_parquet(path)
     return outputs
+
+
+def describe_verdict(summary: Mapping[str, Any]) -> str:
+    """One paragraph for the run report."""
+    if summary["reproducible"]:
+        text = f"Two runs with seed {summary['master_seed']} gave the same outputs."
+    else:
+        text = (
+            "Runs with the same seed differ in: " + ", ".join(summary["outputs_that_changed_on_repeat"]) + "."
+        )
+    if summary["seed_has_an_effect"]:
+        text += f" Seed {summary['other_seed']} changed {len(summary['outputs_that_changed_with_seed'])} output(s)."
+    else:
+        text += " Changing the seed changed nothing, so the seed may not be reaching the random steps."
+    return text
