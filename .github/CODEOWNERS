@@ -1,2 +1,6 @@
 # Review ownership for the DRG repository (DRG-199).
 # Team handles below must exist in the GitHub organisation before these rules apply.
+
+# Scenario parameters need analyst or planning review.
+/configs/                         @FuturisticTechnologies/drg-analysts
+/src/drg/analysis/                @FuturisticTechnologies/drg-analysts
