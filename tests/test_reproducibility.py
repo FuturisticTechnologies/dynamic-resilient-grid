@@ -69,3 +69,23 @@ def test_different_shape_has_no_cell_count():
     stats = cell_differences(pd.DataFrame({"a": [1, 2]}), pd.DataFrame({"a": [1, 2, 3]}))
     assert stats["same_shape"] is False
     assert stats["n_different"] is None
+
+
+def test_status_identical_tolerance_different_and_missing():
+    base = {
+        "x": pd.DataFrame({"a": [1.0, 2.0]}),
+        "y": pd.DataFrame({"a": [1.0, 2.0]}),
+        "z": pd.DataFrame({"a": [1.0]}),
+    }
+    other = {
+        "x": base["x"].copy(),
+        "y": pd.DataFrame({"a": [1.0, 2.0 + 1e-12]}),
+        "w": pd.DataFrame({"a": [1.0]}),
+    }
+    table = compare_outputs(base, other, rtol=1e-9).set_index("output")
+    assert table.loc["x", "status"] == IDENTICAL
+    assert table.loc["y", "status"] == WITHIN_TOLERANCE
+    assert table.loc["z", "status"] == MISSING
+    assert table.loc["w", "status"] == MISSING
+    strict = compare_outputs(base, other).set_index("output")
+    assert strict.loc["y", "status"] == DIFFERENT
