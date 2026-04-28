@@ -52,3 +52,19 @@ def _blank(value: Any) -> bool:
 
 def _row(item: str, status: str, detail: str) -> dict[str, str]:
     return {"item": item, "status": status, "detail": detail}
+
+
+def check_config_stamp(report: Mapping[str, Any], section: str = "config_stamp") -> list[dict[str, str]]:
+    """Each stamp key must be present and filled in."""
+    stamp = report.get(section)
+    if not isinstance(stamp, Mapping):
+        return [_row(f"{section}", MISSING, "no config stamp in the report")]
+    rows = []
+    for key in CONFIG_STAMP_KEYS:
+        if key not in stamp:
+            rows.append(_row(f"{section}.{key}", MISSING, "key not in the stamp"))
+        elif _blank(stamp[key]):
+            rows.append(_row(f"{section}.{key}", INCOMPLETE, "key is empty"))
+        else:
+            rows.append(_row(f"{section}.{key}", PRESENT, str(stamp[key])))
+    return rows
