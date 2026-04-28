@@ -4,3 +4,8 @@
 # Scenario parameters need analyst or planning review.
 /configs/                         @FuturisticTechnologies/drg-analysts
 /src/drg/analysis/                @FuturisticTechnologies/drg-analysts
+
+# Gate and pipeline code needs the ML engineer.
+/src/drg/mlops/                   @FuturisticTechnologies/drg-ml-engineers
+/src/drg/models/                  @FuturisticTechnologies/drg-ml-engineers
+/pipelines/                       @FuturisticTechnologies/drg-ml-engineers
