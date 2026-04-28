@@ -28,3 +28,14 @@ MISSING = "missing"
 CONFIG_STAMP_KEYS = ("master_seed", "config_hash", "package_version", "run_started")
 DEFAULT_SOURCES = ("lcl", "weather", "ev_assumptions", "heat_pump_assumptions", "carbon_intensity")
 PARAMETER_AUDIT_KEYS = ("status", "n_parameters", "n_unsourced")
+
+
+def load_run_report(path: str | Path) -> dict[str, Any]:
+    """The report as a dict; a missing or unreadable file is an error, not an empty report."""
+    file = Path(path)
+    if not file.exists():
+        raise FileNotFoundError(f"run report not found: {file}")
+    try:
+        return json.loads(file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"run report is not valid JSON: {file} ({error})") from error
