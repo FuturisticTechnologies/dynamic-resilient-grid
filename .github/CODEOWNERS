@@ -9,3 +9,8 @@
 /src/drg/mlops/                   @FuturisticTechnologies/drg-ml-engineers
 /src/drg/models/                  @FuturisticTechnologies/drg-ml-engineers
 /pipelines/                       @FuturisticTechnologies/drg-ml-engineers
+
+# Infrastructure, deploy workflows and scripts need DevOps review.
+/infra/                           @FuturisticTechnologies/drg-devops
+/.github/                         @FuturisticTechnologies/drg-devops
+/scripts/                         @FuturisticTechnologies/drg-devops
