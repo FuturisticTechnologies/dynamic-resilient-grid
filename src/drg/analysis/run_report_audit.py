@@ -94,3 +94,26 @@ def check_provenance(
     if extra:
         rows.append(_row(f"{section}.other_sources", PRESENT, ", ".join(extra)))
     return rows
+
+
+def check_parameter_audit(
+    report: Mapping[str, Any], section: str = "parameter_audit"
+) -> list[dict[str, str]]:
+    """The audit must say how many parameters it checked and how many have no source."""
+    audit = report.get(section)
+    if not isinstance(audit, Mapping):
+        return [_row(section, MISSING, "no parameter audit result in the report")]
+    rows = []
+    for key in PARAMETER_AUDIT_KEYS:
+        if key not in audit:
+            rows.append(_row(f"{section}.{key}", MISSING, "key not in the audit result"))
+        elif _blank(audit[key]):
+            rows.append(_row(f"{section}.{key}", INCOMPLETE, "key is empty"))
+        else:
+            rows.append(_row(f"{section}.{key}", PRESENT, str(audit[key])))
+    unsourced = audit.get("n_unsourced")
+    if isinstance(unsourced, (int, float)) and unsourced > 0:
+        rows.append(
+            _row(f"{section}.open_items", INCOMPLETE, f"{int(unsourced)} parameter(s) without a source")
+        )
+    return rows
