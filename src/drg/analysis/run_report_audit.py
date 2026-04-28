@@ -68,3 +68,29 @@ def check_config_stamp(report: Mapping[str, Any], section: str = "config_stamp")
         else:
             rows.append(_row(f"{section}.{key}", PRESENT, str(stamp[key])))
     return rows
+
+
+def check_provenance(
+    report: Mapping[str, Any], sources: tuple[str, ...] = DEFAULT_SOURCES, section: str = "provenance"
+) -> list[dict[str, str]]:
+    """Every expected source needs a row count; a count of zero is incomplete, not present."""
+    provenance = report.get(section)
+    if not isinstance(provenance, Mapping):
+        return [_row(section, MISSING, "no provenance section in the report")]
+    rows = []
+    for source in sources:
+        entry = provenance.get(source)
+        if entry is None:
+            rows.append(_row(f"{section}.{source}", MISSING, "source not listed"))
+            continue
+        count = entry.get("n_records") if isinstance(entry, Mapping) else entry
+        if not isinstance(count, (int, float)) or isinstance(count, bool):
+            rows.append(_row(f"{section}.{source}", INCOMPLETE, "no numeric record count"))
+        elif count <= 0:
+            rows.append(_row(f"{section}.{source}", INCOMPLETE, f"record count is {count}"))
+        else:
+            rows.append(_row(f"{section}.{source}", PRESENT, f"{int(count)} records"))
+    extra = sorted(set(provenance) - set(sources))
+    if extra:
+        rows.append(_row(f"{section}.other_sources", PRESENT, ", ".join(extra)))
+    return rows
