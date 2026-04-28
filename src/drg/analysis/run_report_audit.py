@@ -39,3 +39,16 @@ def load_run_report(path: str | Path) -> dict[str, Any]:
         return json.loads(file.read_text(encoding="utf-8"))
     except json.JSONDecodeError as error:
         raise ValueError(f"run report is not valid JSON: {file} ({error})") from error
+
+
+def _blank(value: Any) -> bool:
+    """None, an empty string and an empty container count as not filled in."""
+    if value is None:
+        return True
+    if isinstance(value, (str, list, dict, tuple)) and len(value) == 0:
+        return True
+    return False
+
+
+def _row(item: str, status: str, detail: str) -> dict[str, str]:
+    return {"item": item, "status": status, "detail": detail}
