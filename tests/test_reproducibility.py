@@ -112,3 +112,51 @@ def test_other_seed_changes_random_outputs_only():
 def test_other_seed_must_differ():
     with pytest.raises(ValueError, match="must differ"):
         other_seed_check(seeded_run, 42, 42)
+
+
+def test_verdict_for_a_reproducible_run():
+    result = verdict(same_seed_check(seeded_run, 1), other_seed_check(seeded_run, 1, 2))
+    assert result["reproducible"] is True
+    assert result["seed_has_an_effect"] is True
+    assert result["outputs_that_changed_with_seed"] == ["demand"]
+    assert result["seed_insensitive_outputs"] == ["thresholds"]
+
+
+def test_sub_seeds_are_stable_and_do_not_depend_on_order():
+    first = sub_seeds(7, ["weather", "households", "ev"])
+    assert first == sub_seeds(7, ["ev", "households", "weather"])
+    assert first != sub_seeds(8, ["weather", "households", "ev"])
+    assert len(set(first.values())) == 3
+    with pytest.raises(ValueError, match="unique"):
+        sub_seeds(7, ["ev", "ev"])
+
+
+def test_report_is_written_with_the_run_date(tmp_path):
+    result = reproducibility_report(seeded_run, 42, tmp_path, run_date="2026-02-03")
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["reproducibility"]
+    assert section["reproducible"] is True
+    assert section["other_seed"] == 43
+    assert section["data_period"] == {"start": "2026-02-03", "end": "2026-02-03"}
+    assert (tmp_path / "reproducibility_same_seed.csv").exists()
+    assert result["summary"]["seed_has_an_effect"] is True
+
+
+def test_describe_verdict_for_both_outcomes():
+    good = {
+        "reproducible": True,
+        "master_seed": 1,
+        "seed_has_an_effect": True,
+        "other_seed": 2,
+        "outputs_that_changed_with_seed": ["a"],
+    }
+    assert "gave the same outputs" in describe_verdict(good)
+    bad = {"reproducible": False, "outputs_that_changed_on_repeat": ["a"], "seed_has_an_effect": False}
+    text = describe_verdict(bad)
+    assert "differ in: a" in text
+    assert "may not be reaching" in text
+
+
+def test_saved_folders_can_be_compared(tmp_path):
+    pd.DataFrame({"a": [1, 2]}).to_csv(tmp_path / "one.csv", index=False)
+    (tmp_path / "notes.txt").write_text("ignored", encoding="utf-8")
+    assert list(load_output_folder(tmp_path)) == ["one"]
