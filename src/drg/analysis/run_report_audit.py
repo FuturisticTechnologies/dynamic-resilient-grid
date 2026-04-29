@@ -143,3 +143,14 @@ def check_run_dates(report: Mapping[str, Any]) -> list[dict[str, str]]:
     if not rows:
         rows.append(_row("sections", MISSING, "no analyst sections in the report"))
     return rows
+
+
+def audit_run_report(report: Mapping[str, Any], sources: tuple[str, ...] = DEFAULT_SOURCES) -> pd.DataFrame:
+    """One row per item that should be in the report."""
+    rows = (
+        check_config_stamp(report)
+        + check_provenance(report, sources)
+        + check_parameter_audit(report)
+        + check_run_dates(report)
+    )
+    return pd.DataFrame(rows, columns=["item", "status", "detail"])
