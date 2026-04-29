@@ -154,3 +154,19 @@ def audit_run_report(report: Mapping[str, Any], sources: tuple[str, ...] = DEFAU
         + check_run_dates(report)
     )
     return pd.DataFrame(rows, columns=["item", "status", "detail"])
+
+
+def completeness(table: pd.DataFrame) -> dict[str, Any]:
+    """Counts by status and the percentage of items that are present."""
+    counts = table["status"].value_counts().to_dict()
+    total = int(len(table))
+    present = int(counts.get(PRESENT, 0))
+    return {
+        "n_items": total,
+        "n_present": present,
+        "n_incomplete": int(counts.get(INCOMPLETE, 0)),
+        "n_missing": int(counts.get(MISSING, 0)),
+        "pct_present": round(100.0 * present / total, 1) if total else 0.0,
+        "complete": bool(total) and present == total,
+        "open_items": table.loc[table["status"] != PRESENT, "item"].tolist(),
+    }
