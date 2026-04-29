@@ -170,3 +170,23 @@ def completeness(table: pd.DataFrame) -> dict[str, Any]:
         "complete": bool(total) and present == total,
         "open_items": table.loc[table["status"] != PRESENT, "item"].tolist(),
     }
+
+
+def write_run_report_audit(
+    report_path: str | Path,
+    report_dir: str | Path,
+    *,
+    sources: tuple[str, ...] = DEFAULT_SOURCES,
+    run_date: str,
+) -> dict[str, Any]:
+    """Audit ``report_path``, write ``run_report_audit.csv`` and add a ``run_report_audit`` section.
+
+    ``run_date`` (YYYY-MM-DD) dates the audit. The section is added after the audit is computed,
+    so it does not audit itself.
+    """
+    report = load_run_report(report_path)
+    table = audit_run_report(report, sources)
+    summary = completeness(table)
+    write_report_table(table, report_dir, "run_report_audit")
+    update_run_report(report_path, "run_report_audit", summary, {"start": run_date, "end": run_date})
+    return {"table": table, "summary": summary}
