@@ -28,6 +28,7 @@ MISSING = "missing"
 CONFIG_STAMP_KEYS = ("master_seed", "config_hash", "package_version", "run_started")
 DEFAULT_SOURCES = ("lcl", "weather", "ev_assumptions", "heat_pump_assumptions", "carbon_intensity")
 PARAMETER_AUDIT_KEYS = ("status", "n_parameters", "n_unsourced")
+AUDIT_STATUSES = ("passed", "passed with open items", "failed")
 NON_ANALYST_SECTIONS = ("config_stamp", "provenance", "parameter_audit", "run_report_audit")
 
 
@@ -110,6 +111,8 @@ def check_parameter_audit(
             rows.append(_row(f"{section}.{key}", MISSING, "key not in the audit result"))
         elif _blank(audit[key]):
             rows.append(_row(f"{section}.{key}", INCOMPLETE, "key is empty"))
+        elif key == "status" and audit[key] not in AUDIT_STATUSES:
+            rows.append(_row(f"{section}.{key}", INCOMPLETE, f"unknown status {audit[key]!r}"))
         else:
             rows.append(_row(f"{section}.{key}", PRESENT, str(audit[key])))
     unsourced = audit.get("n_unsourced")
