@@ -117,3 +117,29 @@ def check_parameter_audit(
             _row(f"{section}.open_items", INCOMPLETE, f"{int(unsourced)} parameter(s) without a source")
         )
     return rows
+
+
+def check_run_dates(report: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Each analyst section needs ``data_period`` with start and end dates, start not after end."""
+    rows = []
+    for name, section in report.items():
+        if not isinstance(section, Mapping) or name in ("config_stamp", "provenance", "parameter_audit"):
+            continue
+        period = section.get("data_period")
+        if not isinstance(period, Mapping):
+            rows.append(_row(f"{name}.data_period", MISSING, "section has no data period"))
+            continue
+        try:
+            start, end = pd.Timestamp(period["start"]), pd.Timestamp(period["end"])
+        except (KeyError, ValueError, TypeError):
+            rows.append(_row(f"{name}.data_period", INCOMPLETE, "start or end is missing or not a date"))
+            continue
+        if start > end:
+            rows.append(
+                _row(f"{name}.data_period", INCOMPLETE, f"start {start.date()} is after end {end.date()}")
+            )
+        else:
+            rows.append(_row(f"{name}.data_period", PRESENT, f"{start.date()} to {end.date()}"))
+    if not rows:
+        rows.append(_row("sections", MISSING, "no analyst sections in the report"))
+    return rows
