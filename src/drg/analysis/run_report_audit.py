@@ -194,3 +194,11 @@ def write_run_report_audit(
     write_report_table(table, report_dir, "run_report_audit")
     update_run_report(report_path, "run_report_audit", summary, {"start": run_date, "end": run_date})
     return {"table": table, "summary": summary}
+
+
+def unexpected_sources(report: Mapping[str, Any], sources: tuple[str, ...] = DEFAULT_SOURCES) -> list[str]:
+    """Provenance entries for sources outside the expected list, so a renamed source is noticed."""
+    provenance = report.get("provenance")
+    if not isinstance(provenance, Mapping):
+        return []
+    return sorted(set(provenance) - set(sources))
