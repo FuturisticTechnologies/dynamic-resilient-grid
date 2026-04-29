@@ -28,6 +28,7 @@ MISSING = "missing"
 CONFIG_STAMP_KEYS = ("master_seed", "config_hash", "package_version", "run_started")
 DEFAULT_SOURCES = ("lcl", "weather", "ev_assumptions", "heat_pump_assumptions", "carbon_intensity")
 PARAMETER_AUDIT_KEYS = ("status", "n_parameters", "n_unsourced")
+NON_ANALYST_SECTIONS = ("config_stamp", "provenance", "parameter_audit", "run_report_audit")
 
 
 def load_run_report(path: str | Path) -> dict[str, Any]:
@@ -123,7 +124,7 @@ def check_run_dates(report: Mapping[str, Any]) -> list[dict[str, str]]:
     """Each analyst section needs ``data_period`` with start and end dates, start not after end."""
     rows = []
     for name, section in report.items():
-        if not isinstance(section, Mapping) or name in ("config_stamp", "provenance", "parameter_audit"):
+        if not isinstance(section, Mapping) or name in NON_ANALYST_SECTIONS:
             continue
         period = section.get("data_period")
         if not isinstance(period, Mapping):
