@@ -15,3 +15,7 @@ Owners of `CODEOWNERS` routes:
 | `configs/`, `src/drg/analysis/` | drg-analysts |
 | `src/drg/mlops/`, `src/drg/models/`, `pipelines/` | drg-ml-engineers |
 | `infra/`, `.github/`, `scripts/` | drg-devops |
+
+## Checking the settings
+
+After applying the settings, open a test pull request that touches `configs/` and confirm that analysts are requested as reviewers. Then open one that touches `.github/` and confirm DevOps is requested.
