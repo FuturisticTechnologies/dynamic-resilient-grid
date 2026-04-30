@@ -72,3 +72,33 @@ def test_provenance_counts_zero_and_missing_sources():
     assert _status(rows, "provenance.carbon_intensity") == MISSING
     assert _status(rows, "provenance.other_sources") == PRESENT
     assert unexpected_sources(report, SOURCES) == ["ev_assumptions"]
+
+
+def test_parameter_audit_open_items_are_incomplete():
+    report = copy.deepcopy(COMPLETE)
+    report["parameter_audit"]["n_unsourced"] = 3
+    rows = check_parameter_audit(report)
+    assert _status(rows, "parameter_audit.open_items") == INCOMPLETE
+    assert _status(rows, "parameter_audit.n_parameters") == PRESENT
+
+
+def test_unknown_audit_status_is_incomplete():
+    report = copy.deepcopy(COMPLETE)
+    report["parameter_audit"]["status"] = "ok"
+    assert _status(check_parameter_audit(report), "parameter_audit.status") == INCOMPLETE
+
+
+def test_dates_must_be_present_and_in_order():
+    report = copy.deepcopy(COMPLETE)
+    report["forecast"] = {"rows": 10}
+    report["stress"] = {"data_period": {"start": "2013-12-31", "end": "2013-01-01"}}
+    report["demand"] = {"data_period": {"start": "never"}}
+    rows = check_run_dates(report)
+    assert _status(rows, "peak_timing.data_period") == PRESENT
+    assert _status(rows, "forecast.data_period") == MISSING
+    assert _status(rows, "stress.data_period") == INCOMPLETE
+    assert _status(rows, "demand.data_period") == INCOMPLETE
+
+
+def test_report_without_analyst_sections_is_flagged():
+    assert check_run_dates({"config_stamp": {}})[0]["status"] == MISSING
