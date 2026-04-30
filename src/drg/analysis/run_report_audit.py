@@ -45,11 +45,7 @@ def load_run_report(path: str | Path) -> dict[str, Any]:
 
 def _blank(value: Any) -> bool:
     """None, an empty string and an empty container count as not filled in."""
-    if value is None:
-        return True
-    if isinstance(value, (str, list, dict, tuple)) and len(value) == 0:
-        return True
-    return False
+    return value is None or (isinstance(value, (str, list, dict, tuple)) and len(value) == 0)
 
 
 def _row(item: str, status: str, detail: str) -> dict[str, str]:
