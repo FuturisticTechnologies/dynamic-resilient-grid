@@ -62,3 +62,13 @@ def spearman(a: pd.Series, b: pd.Series) -> float:
     if ra.std(ddof=0) == 0 or rb.std(ddof=0) == 0:
         return float("nan")
     return float(np.corrcoef(ra, rb)[0, 1])
+
+
+def kendall(a: pd.Series, b: pd.Series) -> float:
+    """Kendall tau-a: concordant minus discordant pairs over all pairs."""
+    x, y = a.to_numpy(dtype=float), b.to_numpy(dtype=float)
+    n = len(x)
+    if n < 2:
+        return float("nan")
+    sign = np.sign(x[:, None] - x[None, :]) * np.sign(y[:, None] - y[None, :])
+    return float(sign[np.triu_indices(n, k=1)].sum() / (n * (n - 1) / 2))
