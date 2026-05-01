@@ -78,3 +78,34 @@ def top_group(frequency: pd.Series, fraction: float = TOP_FRACTION) -> set[str]:
     """The ceil(fraction * n) neighbourhoods with the highest frequency (at least one)."""
     size = max(1, int(np.ceil(fraction * len(frequency))))
     return set(frequency.sort_values(ascending=False, kind="stable").head(size).index)
+
+
+def stability_table(frequencies: pd.DataFrame, baseline: str = BASELINE) -> pd.DataFrame:
+    """Per scenario: Spearman rho, Kendall tau, top-group overlap and the largest rank move."""
+    data = common_neighbourhoods(validate_frequencies(frequencies))
+    wide = data.pivot(index="neighbourhood_id", columns=SCENARIO_COLUMN, values=FREQUENCY_COLUMN)
+    if baseline not in wide.columns:
+        raise ValueError(f"baseline scenario {baseline!r} not in the data")
+    ranks = wide.rank(ascending=False, method="min")
+    base_top = top_group(wide[baseline])
+    rows = []
+    for scenario in wide.columns:
+        if scenario == baseline:
+            continue
+        top = top_group(wide[scenario])
+        move = (ranks[scenario] - ranks[baseline]).abs()
+        rows.append(
+            {
+                "scenario": scenario,
+                "n_neighbourhoods": int(len(wide)),
+                "spearman_rho": spearman(wide[baseline], wide[scenario]),
+                "kendall_tau": kendall(wide[baseline], wide[scenario]),
+                "top_group_size": len(base_top),
+                "top_group_overlap": len(base_top & top) / len(base_top),
+                "max_rank_move": int(move.max()),
+                "mean_rank_move": float(move.mean()),
+            }
+        )
+    table = pd.DataFrame(rows)
+    table["stable"] = table["spearman_rho"] >= STABLE_RHO
+    return table
