@@ -54,3 +54,11 @@ def common_neighbourhoods(frequencies: pd.DataFrame) -> pd.DataFrame:
     if len(keep) < MIN_NEIGHBOURHOODS:
         raise ValueError(f"only {len(keep)} neighbourhood(s) are in every scenario")
     return frequencies[frequencies["neighbourhood_id"].isin(keep)]
+
+
+def spearman(a: pd.Series, b: pd.Series) -> float:
+    """Pearson correlation of the average ranks; NaN when either side has no spread."""
+    ra, rb = a.rank(method="average"), b.rank(method="average")
+    if ra.std(ddof=0) == 0 or rb.std(ddof=0) == 0:
+        return float("nan")
+    return float(np.corrcoef(ra, rb)[0, 1])
