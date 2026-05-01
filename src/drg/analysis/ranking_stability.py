@@ -45,3 +45,12 @@ def rank_table(frequencies: pd.DataFrame) -> pd.DataFrame:
         index="neighbourhood_id", columns=SCENARIO_COLUMN, values=FREQUENCY_COLUMN
     )
     return wide.rank(ascending=False, method="min")
+
+
+def common_neighbourhoods(frequencies: pd.DataFrame) -> pd.DataFrame:
+    """Keep neighbourhoods that appear in every scenario; fewer than five is an error."""
+    counts = frequencies.groupby("neighbourhood_id")[SCENARIO_COLUMN].nunique()
+    keep = counts[counts == frequencies[SCENARIO_COLUMN].nunique()].index
+    if len(keep) < MIN_NEIGHBOURHOODS:
+        raise ValueError(f"only {len(keep)} neighbourhood(s) are in every scenario")
+    return frequencies[frequencies["neighbourhood_id"].isin(keep)]
