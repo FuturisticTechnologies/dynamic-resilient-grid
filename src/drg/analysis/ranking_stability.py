@@ -37,3 +37,11 @@ def validate_frequencies(frequencies: pd.DataFrame) -> pd.DataFrame:
     if not frequencies[FREQUENCY_COLUMN].between(0.0, 1.0).all():
         raise ValueError("stress_frequency must be between 0 and 1")
     return frequencies
+
+
+def rank_table(frequencies: pd.DataFrame) -> pd.DataFrame:
+    """Neighbourhoods by scenario: the rank of each (1 = most often stressed, ties share the lowest rank)."""
+    wide = validate_frequencies(frequencies).pivot(
+        index="neighbourhood_id", columns=SCENARIO_COLUMN, values=FREQUENCY_COLUMN
+    )
+    return wide.rank(ascending=False, method="min")
