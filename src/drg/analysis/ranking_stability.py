@@ -22,3 +22,18 @@ MIN_NEIGHBOURHOODS = 5
 STABLE_RHO = 0.9  # rank correlation at or above this counts as a stable ranking
 SCENARIO_COLUMN = "scenario"
 FREQUENCY_COLUMN = "stress_frequency"
+
+
+def validate_frequencies(frequencies: pd.DataFrame) -> pd.DataFrame:
+    """Columns, one row per scenario and neighbourhood, values between 0 and 1."""
+    needed = {SCENARIO_COLUMN, "neighbourhood_id", FREQUENCY_COLUMN}
+    missing = needed - set(frequencies.columns)
+    if missing:
+        raise ValueError(f"missing columns: {sorted(missing)}")
+    if frequencies.duplicated([SCENARIO_COLUMN, "neighbourhood_id"]).any():
+        raise ValueError("more than one row for a scenario and neighbourhood")
+    if frequencies[FREQUENCY_COLUMN].isna().any():
+        raise ValueError("stress_frequency has missing values")
+    if not frequencies[FREQUENCY_COLUMN].between(0.0, 1.0).all():
+        raise ValueError("stress_frequency must be between 0 and 1")
+    return frequencies
