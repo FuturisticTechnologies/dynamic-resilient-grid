@@ -72,3 +72,9 @@ def kendall(a: pd.Series, b: pd.Series) -> float:
         return float("nan")
     sign = np.sign(x[:, None] - x[None, :]) * np.sign(y[:, None] - y[None, :])
     return float(sign[np.triu_indices(n, k=1)].sum() / (n * (n - 1) / 2))
+
+
+def top_group(frequency: pd.Series, fraction: float = TOP_FRACTION) -> set[str]:
+    """The ceil(fraction * n) neighbourhoods with the highest frequency (at least one)."""
+    size = max(1, int(np.ceil(fraction * len(frequency))))
+    return set(frequency.sort_values(ascending=False, kind="stable").head(size).index)
