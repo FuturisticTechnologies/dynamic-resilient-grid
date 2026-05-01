@@ -32,3 +32,7 @@ Run the audit after all analyst tasks have written their sections. Any item list
 `open_items` should be fixed, or explained in the run notes, before the report is shared.
 `unexpected_sources` shows provenance entries outside the expected list, which usually
 means a source was renamed.
+## Errors
+
+A report file that does not exist or is not valid JSON stops the audit with an error. An
+empty report is not treated as an empty audit: that would look like nothing was wrong.
