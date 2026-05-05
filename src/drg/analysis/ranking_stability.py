@@ -126,3 +126,35 @@ def always_in_top_group(frequencies: pd.DataFrame, fraction: float = TOP_FRACTIO
     wide = data.pivot(index="neighbourhood_id", columns=SCENARIO_COLUMN, values=FREQUENCY_COLUMN)
     groups = [top_group(wide[c], fraction) for c in wide.columns]
     return sorted(set.intersection(*groups))
+
+
+def write_ranking_report(
+    frequencies: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    period: dict[str, str],
+    baseline: str = BASELINE,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write the stability, rank range and rank tables and add a ``ranking_stability`` section.
+
+    ``period`` is the start and end date of the data behind the stress frequencies.
+    """
+    stability = stability_table(frequencies, baseline)
+    ranges = rank_range(frequencies)
+    ranks = rank_table(common_neighbourhoods(frequencies)).reset_index()
+    write_report_table(stability, report_dir, "ranking_stability_by_scenario")
+    write_report_table(ranges, report_dir, "ranking_rank_range")
+    write_report_table(ranks, report_dir, "ranking_by_scenario")
+    summary = {
+        "baseline": baseline,
+        "n_scenarios_compared": int(len(stability)),
+        "min_spearman_rho": float(stability["spearman_rho"].min()),
+        "all_scenarios_stable": bool(stability["stable"].all()),
+        "always_in_top_group": always_in_top_group(frequencies),
+        "most_variable_neighbourhoods": ranges["neighbourhood_id"].head(3).tolist(),
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json", "ranking_stability", summary, period
+    )
+    return {"stability": stability, "rank_range": ranges, "ranks": ranks, "summary": summary}
