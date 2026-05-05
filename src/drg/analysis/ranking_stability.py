@@ -109,3 +109,12 @@ def stability_table(frequencies: pd.DataFrame, baseline: str = BASELINE) -> pd.D
     table = pd.DataFrame(rows)
     table["stable"] = table["spearman_rho"] >= STABLE_RHO
     return table
+
+
+def rank_range(frequencies: pd.DataFrame) -> pd.DataFrame:
+    """Best rank, worst rank and the spread per neighbourhood over every scenario, most variable first."""
+    ranks = rank_table(common_neighbourhoods(frequencies))
+    out = pd.DataFrame({"best_rank": ranks.min(axis=1), "worst_rank": ranks.max(axis=1)})
+    out["rank_spread"] = out["worst_rank"] - out["best_rank"]
+    out["median_rank"] = ranks.median(axis=1)
+    return out.sort_values(["rank_spread", "median_rank"], ascending=[False, True]).reset_index()
