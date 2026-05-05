@@ -151,6 +151,7 @@ def write_ranking_report(
         "n_scenarios_compared": int(len(stability)),
         "min_spearman_rho": float(stability["spearman_rho"].min()),
         "all_scenarios_stable": bool(stability["stable"].all()),
+        "unstable_scenarios": stability.loc[~stability["stable"], "scenario"].tolist(),
         "always_in_top_group": always_in_top_group(frequencies),
         "most_variable_neighbourhoods": ranges["neighbourhood_id"].head(3).tolist(),
     }
