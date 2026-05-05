@@ -149,6 +149,8 @@ def write_ranking_report(
     summary = {
         "baseline": baseline,
         "n_scenarios_compared": int(len(stability)),
+        "n_neighbourhoods_compared": int(ranks.shape[0]),
+        "n_neighbourhoods_left_out": int(frequencies["neighbourhood_id"].nunique() - ranks.shape[0]),
         "min_spearman_rho": float(stability["spearman_rho"].min()),
         "all_scenarios_stable": bool(stability["stable"].all()),
         "unstable_scenarios": stability.loc[~stability["stable"], "scenario"].tolist(),
