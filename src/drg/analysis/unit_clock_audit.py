@@ -43,3 +43,31 @@ def unit_from_name(column: str) -> str | None:
     if lowered.endswith("_kw") or lowered == "kw":
         return "kw"
     return None
+
+
+def check_declared_units(frame: pd.DataFrame, declared: Mapping[str, str]) -> list[dict[str, str]]:
+    """Each declared column must exist and agree with its name; energy-looking columns need a unit."""
+    rows = []
+    for column, unit in declared.items():
+        if column not in frame.columns:
+            rows.append(_finding("units", column, WARNING, f"declared as {unit} but not in the table"))
+            continue
+        named = unit_from_name(column)
+        if named is None:
+            rows.append(_finding("units", column, UNCLEAR, f"declared as {unit}, the name carries no unit"))
+        elif named != unit.lower():
+            rows.append(_finding("units", column, WARNING, f"declared as {unit}, the name says {named}"))
+        else:
+            rows.append(_finding("units", column, OK, f"{unit}"))
+    for column in frame.columns:
+        if column not in declared and any(
+            w in column.lower() for w in ("demand", "load", "energy", "consumption")
+        ):
+            rows.append(
+                _finding("units", column, UNCLEAR, "looks like energy or power but has no declared unit")
+            )
+    return rows
+
+
+def _finding(area: str, item: str, status: str, detail: str) -> dict[str, str]:
+    return {"area": area, "item": item, "status": status, "detail": detail}
