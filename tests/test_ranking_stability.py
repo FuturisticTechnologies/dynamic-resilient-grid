@@ -85,3 +85,28 @@ def test_one_swap_changes_kendall_by_a_known_amount():
     swapped = pd.Series(_swapped())
     # swapping the two extremes flips 17 of the 45 pairs (the extreme pair and 2 x 8 inner pairs)
     assert kendall(pd.Series(BASE), swapped) == pytest.approx((45 - 2 * 17) / 45)
+
+
+def test_scaled_scenario_keeps_the_ranking():
+    table = stability_table(_frequencies(high=BASE * 0.5)).set_index("scenario")
+    assert table.loc["high", "spearman_rho"] == pytest.approx(1.0)
+    assert table.loc["high", "top_group_overlap"] == 1.0
+    assert table.loc["high", "max_rank_move"] == 0
+    assert bool(table.loc["high", "stable"]) is True
+
+
+def test_swapping_extremes_breaks_the_top_group_and_moves_nine_ranks():
+    table = stability_table(_frequencies(swap=_swapped())).set_index("scenario")
+    assert table.loc["swap", "top_group_size"] == 2
+    assert table.loc["swap", "top_group_overlap"] == pytest.approx(0.5)
+    assert table.loc["swap", "max_rank_move"] == 9
+    assert table.loc["swap", "mean_rank_move"] == pytest.approx(1.8)
+
+
+def test_baseline_must_be_in_the_data():
+    with pytest.raises(ValueError, match="baseline scenario"):
+        stability_table(_frequencies(), baseline="nothing")
+
+
+def test_top_group_has_at_least_one_neighbourhood():
+    assert top_group(pd.Series([0.1, 0.9], index=["a", "b"]), 0.01) == {"b"}
