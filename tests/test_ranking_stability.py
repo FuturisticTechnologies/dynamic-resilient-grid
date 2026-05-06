@@ -69,3 +69,19 @@ def test_neighbourhoods_missing_from_a_scenario_are_dropped():
     assert "N05" not in set(common_neighbourhoods(data)["neighbourhood_id"])
     with pytest.raises(ValueError, match="in every scenario"):
         common_neighbourhoods(data[data["neighbourhood_id"].isin(["N00", "N01"])])
+
+
+def test_spearman_and_kendall_for_same_reversed_and_flat():
+    a = pd.Series(BASE)
+    assert spearman(a, a * 2) == pytest.approx(1.0)
+    assert spearman(a, -a) == pytest.approx(-1.0)
+    assert kendall(a, a * 2) == pytest.approx(1.0)
+    assert kendall(a, -a) == pytest.approx(-1.0)
+    assert np.isnan(spearman(a, pd.Series(np.ones(10))))
+    assert np.isnan(kendall(pd.Series([1.0]), pd.Series([2.0])))
+
+
+def test_one_swap_changes_kendall_by_a_known_amount():
+    swapped = pd.Series(_swapped())
+    # swapping the two extremes flips 17 of the 45 pairs (the extreme pair and 2 x 8 inner pairs)
+    assert kendall(pd.Series(BASE), swapped) == pytest.approx((45 - 2 * 17) / 45)
