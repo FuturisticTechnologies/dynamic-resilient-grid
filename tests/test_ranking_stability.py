@@ -110,3 +110,30 @@ def test_baseline_must_be_in_the_data():
 
 def test_top_group_has_at_least_one_neighbourhood():
     assert top_group(pd.Series([0.1, 0.9], index=["a", "b"]), 0.01) == {"b"}
+
+
+def test_rank_range_orders_the_most_variable_first():
+    ranges = rank_range(_frequencies(swap=_swapped()))
+    assert ranges["neighbourhood_id"].head(2).tolist() == ["N00", "N09"]
+    assert ranges["rank_spread"].iloc[0] == 9
+    assert ranges.set_index("neighbourhood_id").loc["N04", "rank_spread"] == 0
+
+
+def test_neighbourhoods_in_every_top_group():
+    mild = BASE.copy()
+    mild[[0, 1]] = mild[[1, 0]]  # N00 and N01 trade places but both stay in the top group
+    assert always_in_top_group(_frequencies(mild=mild)) == ["N00", "N01"]
+    assert always_in_top_group(_frequencies(swap=_swapped())) == []
+
+
+def test_report_is_written_with_the_period(tmp_path):
+    period = {"start": "2012-01-01", "end": "2013-12-31"}
+    result = write_ranking_report(_frequencies(high=BASE * 0.5, swap=_swapped()), tmp_path, period=period)
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["ranking_stability"]
+    assert section["data_period"] == period
+    assert section["n_scenarios_compared"] == 2
+    assert section["all_scenarios_stable"] is False
+    assert section["unstable_scenarios"] == ["swap"]
+    assert section["most_variable_neighbourhoods"][:2] == ["N00", "N09"]
+    assert (tmp_path / "ranking_by_scenario.csv").exists()
+    assert result["summary"]["n_neighbourhoods_left_out"] == 0
