@@ -121,7 +121,7 @@ def rank_range(frequencies: pd.DataFrame) -> pd.DataFrame:
 
 
 def always_in_top_group(frequencies: pd.DataFrame, fraction: float = TOP_FRACTION) -> list[str]:
-    """Neighbourhoods in the top group of every scenario, for targeting that does not depend on the scenario."""
+    """Neighbourhoods in the top group of every scenario, so targeting does not depend on the scenario."""
     data = common_neighbourhoods(validate_frequencies(frequencies))
     wide = data.pivot(index="neighbourhood_id", columns=SCENARIO_COLUMN, values=FREQUENCY_COLUMN)
     groups = [top_group(wide[c], fraction) for c in wide.columns]

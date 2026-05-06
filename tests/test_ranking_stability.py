@@ -123,7 +123,8 @@ def test_neighbourhoods_in_every_top_group():
     mild = BASE.copy()
     mild[[0, 1]] = mild[[1, 0]]  # N00 and N01 trade places but both stay in the top group
     assert always_in_top_group(_frequencies(mild=mild)) == ["N00", "N01"]
-    assert always_in_top_group(_frequencies(swap=_swapped())) == []
+    # with the extremes swapped the top group is N09 and N01, so only N01 is in both
+    assert always_in_top_group(_frequencies(swap=_swapped())) == ["N01"]
 
 
 def test_report_is_written_with_the_period(tmp_path):
