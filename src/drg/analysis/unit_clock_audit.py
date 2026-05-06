@@ -33,3 +33,13 @@ FACTOR_TOLERANCE = 0.05
 SHORT_DAY = 46
 LONG_DAY = 50
 NORMAL_DAY = 48
+
+
+def unit_from_name(column: str) -> str | None:
+    """``kwh``, ``kw`` or None, from a trailing ``_kwh`` or ``_kw`` in the column name."""
+    lowered = column.lower()
+    if lowered.endswith("_kwh") or lowered == "kwh":
+        return "kwh"
+    if lowered.endswith("_kw") or lowered == "kw":
+        return "kw"
+    return None
