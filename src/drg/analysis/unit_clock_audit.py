@@ -112,3 +112,37 @@ def half_hours_per_day(timestamps: pd.Series) -> pd.DataFrame:
         .agg(n_rows=("stamp", "size"), n_distinct=("stamp", "nunique"))
         .reset_index()
     )
+
+
+def time_basis(timestamps: pd.Series) -> dict[str, Any]:
+    """Classify the timestamps as local clock, uniform 48 per day, or unclear.
+
+    * local clock: spring day has 46 half-hours and the autumn day 50 (or 48 distinct with a
+      repeated hour), so the data follows the wall clock;
+    * uniform: every clock-change day has 48 half-hours, as in UTC or a fixed offset;
+    * unclear: the change days are not in the data, or they have other counts.
+    """
+    counts = half_hours_per_day(timestamps).set_index("date")
+    changes = clock_change_days(list(counts.index.year.unique()))
+    changes = changes[changes["date"].isin(counts.index)]
+    if changes.empty:
+        return {"basis": UNCLEAR, "reason": "no clock-change day is in the data", "n_change_days": 0}
+    observed = counts.loc[changes["date"], "n_rows"].to_numpy()
+    expected = changes["local_half_hours"].to_numpy()
+    if (observed == expected).all():
+        return {
+            "basis": "local clock",
+            "reason": "46 and 50 half-hour days on the change dates",
+            "n_change_days": len(changes),
+        }
+    if (observed == NORMAL_DAY).all():
+        return {
+            "basis": "uniform 48",
+            "reason": "48 half-hours on every change date",
+            "n_change_days": len(changes),
+        }
+    return {
+        "basis": UNCLEAR,
+        "reason": f"change day counts {observed.tolist()} fit neither basis",
+        "n_change_days": len(changes),
+    }
