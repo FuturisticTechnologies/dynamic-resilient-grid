@@ -169,3 +169,15 @@ def clock_change_findings(timestamps: pd.Series) -> list[dict[str, str]]:
             )
         )
     return rows
+
+
+def duplicate_timestamps(timestamps: pd.Series, key: pd.Series | None = None) -> int:
+    """Number of repeated timestamps, within each ``key`` (for example a neighbourhood) when given.
+
+    On a naive local clock the repeated autumn hour shows as duplicates, and any join on the
+    timestamp then multiplies those rows.
+    """
+    stamps = pd.to_datetime(timestamps)
+    if key is None:
+        return int(stamps.duplicated().sum())
+    return int(pd.DataFrame({"key": key.to_numpy(), "stamp": stamps.to_numpy()}).duplicated().sum())
