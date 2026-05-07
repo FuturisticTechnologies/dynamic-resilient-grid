@@ -33,6 +33,7 @@ FACTOR_TOLERANCE = 0.05
 SHORT_DAY = 46
 LONG_DAY = 50
 NORMAL_DAY = 48
+ENERGY_WORDS = ("demand", "load", "energy", "consumption")
 
 
 def unit_from_name(column: str) -> str | None:
@@ -60,9 +61,8 @@ def check_declared_units(frame: pd.DataFrame, declared: Mapping[str, str]) -> li
         else:
             rows.append(_finding("units", column, OK, f"{unit}"))
     for column in frame.columns:
-        if column not in declared and any(
-            w in column.lower() for w in ("demand", "load", "energy", "consumption")
-        ):
+        looks_like_energy = any(w in column.lower() for w in ENERGY_WORDS)
+        if column not in declared and looks_like_energy and not column.lower().startswith(("n_", "num_")):
             rows.append(
                 _finding("units", column, UNCLEAR, "looks like energy or power but has no declared unit")
             )
