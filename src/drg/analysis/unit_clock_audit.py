@@ -71,3 +71,20 @@ def check_declared_units(frame: pd.DataFrame, declared: Mapping[str, str]) -> li
 
 def _finding(area: str, item: str, status: str, detail: str) -> dict[str, str]:
     return {"area": area, "item": item, "status": status, "detail": detail}
+
+
+def check_kw_kwh_pair(frame: pd.DataFrame, kwh_column: str, kw_column: str) -> dict[str, str]:
+    """For half-hourly data kW should be 2 x kWh. A ratio near 1 means the unit label is wrong somewhere."""
+    both = frame[[kwh_column, kw_column]].dropna()
+    both = both[both[kwh_column] > 0]
+    if both.empty:
+        return _finding("units", f"{kw_column} / {kwh_column}", UNCLEAR, "no positive rows to compare")
+    ratio = float((both[kw_column] / both[kwh_column]).median())
+    label = f"{kw_column} / {kwh_column}"
+    if abs(ratio - HALF_HOUR_FACTOR) <= FACTOR_TOLERANCE * HALF_HOUR_FACTOR:
+        return _finding("units", label, OK, f"median ratio {ratio:.3f}, expected {HALF_HOUR_FACTOR:g}")
+    if abs(ratio - 1.0) <= FACTOR_TOLERANCE:
+        return _finding(
+            "units", label, WARNING, f"median ratio {ratio:.3f}: the two columns look the same unit"
+        )
+    return _finding("units", label, WARNING, f"median ratio {ratio:.3f}, expected {HALF_HOUR_FACTOR:g}")
