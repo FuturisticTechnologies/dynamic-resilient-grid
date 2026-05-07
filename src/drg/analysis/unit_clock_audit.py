@@ -181,3 +181,26 @@ def duplicate_timestamps(timestamps: pd.Series, key: pd.Series | None = None) ->
     if key is None:
         return int(stamps.duplicated().sum())
     return int(pd.DataFrame({"key": key.to_numpy(), "stamp": stamps.to_numpy()}).duplicated().sum())
+
+
+def check_interval(timestamps: pd.Series, expected_minutes: int = 30) -> dict[str, str]:
+    """The most common step must be the expected half-hour, with the share of other steps reported."""
+    ordered = pd.to_datetime(timestamps).drop_duplicates().sort_values()
+    if len(ordered) < 3:
+        return _finding("interval", "timestamp step", UNCLEAR, "too few timestamps")
+    steps = ordered.diff().dropna().dt.total_seconds() / 60.0
+    common = float(steps.mode().iloc[0])
+    other = float((steps != common).mean())
+    if common != expected_minutes:
+        return _finding(
+            "interval",
+            "timestamp step",
+            WARNING,
+            f"most common step is {common:g} minutes, expected {expected_minutes}",
+        )
+    return _finding(
+        "interval",
+        "timestamp step",
+        OK if other < 0.01 else WARNING,
+        f"{expected_minutes} minutes, {other:.2%} of steps differ",
+    )
