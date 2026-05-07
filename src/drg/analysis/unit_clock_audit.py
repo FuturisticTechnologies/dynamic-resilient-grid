@@ -98,3 +98,17 @@ def clock_change_days(years: list[int]) -> pd.DataFrame:
         rows.append({"date": start.normalize(), "change": "spring forward", "local_half_hours": SHORT_DAY})
         rows.append({"date": end.normalize(), "change": "fall back", "local_half_hours": LONG_DAY})
     return pd.DataFrame(rows)
+
+
+def half_hours_per_day(timestamps: pd.Series) -> pd.DataFrame:
+    """Rows and distinct timestamps for each calendar day."""
+    stamps = pd.to_datetime(timestamps)
+    if getattr(stamps.dt, "tz", None) is not None:
+        stamps = stamps.dt.tz_localize(None)
+    days = stamps.dt.normalize()
+    return (
+        pd.DataFrame({"date": days, "stamp": stamps})
+        .groupby("date")
+        .agg(n_rows=("stamp", "size"), n_distinct=("stamp", "nunique"))
+        .reset_index()
+    )
