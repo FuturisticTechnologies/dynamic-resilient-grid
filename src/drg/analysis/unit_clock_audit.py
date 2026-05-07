@@ -88,3 +88,13 @@ def check_kw_kwh_pair(frame: pd.DataFrame, kwh_column: str, kw_column: str) -> d
             "units", label, WARNING, f"median ratio {ratio:.3f}: the two columns look the same unit"
         )
     return _finding("units", label, WARNING, f"median ratio {ratio:.3f}, expected {HALF_HOUR_FACTOR:g}")
+
+
+def clock_change_days(years: list[int]) -> pd.DataFrame:
+    """Date, direction and the number of half-hours a local clock day should have."""
+    rows = []
+    for year in sorted(set(years)):
+        start, end = bst_bounds(year)
+        rows.append({"date": start.normalize(), "change": "spring forward", "local_half_hours": SHORT_DAY})
+        rows.append({"date": end.normalize(), "change": "fall back", "local_half_hours": LONG_DAY})
+    return pd.DataFrame(rows)
