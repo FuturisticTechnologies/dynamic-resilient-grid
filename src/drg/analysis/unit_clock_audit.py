@@ -231,3 +231,27 @@ def audit_units_and_clock(
     )
     rows.append(check_interval(stamps))
     return pd.DataFrame(rows, columns=["area", "item", "status", "detail"])
+
+
+def write_unit_clock_report(
+    frame: pd.DataFrame,
+    declared_units: Mapping[str, str],
+    report_dir: str | Path,
+    *,
+    pairs: tuple[tuple[str, str], ...] = (),
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write ``unit_clock_audit.csv`` and a ``unit_clock_audit`` section with the time basis and the open items."""
+    table = audit_units_and_clock(frame, declared_units, pairs=pairs)
+    write_report_table(table, report_dir, "unit_clock_audit")
+    summary = {
+        "time_basis": time_basis(frame["timestamp"])["basis"],
+        "n_ok": int((table["status"] == OK).sum()),
+        "n_warning": int((table["status"] == WARNING).sum()),
+        "n_unclear": int((table["status"] == UNCLEAR).sum()),
+        "open_items": table.loc[table["status"] != OK, "item"].tolist(),
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json", "unit_clock_audit", summary, data_period(frame)
+    )
+    return {"table": table, "summary": summary}
