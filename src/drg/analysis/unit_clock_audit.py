@@ -146,3 +146,26 @@ def time_basis(timestamps: pd.Series) -> dict[str, Any]:
         "reason": f"change day counts {observed.tolist()} fit neither basis",
         "n_change_days": len(changes),
     }
+
+
+def clock_change_findings(timestamps: pd.Series) -> list[dict[str, str]]:
+    """One finding per clock-change day in the data, against the count of the detected basis."""
+    basis = time_basis(timestamps)
+    counts = half_hours_per_day(timestamps).set_index("date")
+    changes = clock_change_days(list(counts.index.year.unique()))
+    rows = []
+    for change in changes.itertuples():
+        if change.date not in counts.index:
+            continue
+        n = int(counts.loc[change.date, "n_rows"])
+        want = change.local_half_hours if basis["basis"] == "local clock" else NORMAL_DAY
+        status = OK if n == want else WARNING
+        rows.append(
+            _finding(
+                "clock change",
+                f"{change.date.date()} ({change.change})",
+                status,
+                f"{n} half-hours, expected {want}",
+            )
+        )
+    return rows
