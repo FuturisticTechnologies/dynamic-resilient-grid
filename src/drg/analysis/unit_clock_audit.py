@@ -204,3 +204,30 @@ def check_interval(timestamps: pd.Series, expected_minutes: int = 30) -> dict[st
         OK if other < 0.01 else WARNING,
         f"{expected_minutes} minutes, {other:.2%} of steps differ",
     )
+
+
+def audit_units_and_clock(
+    frame: pd.DataFrame,
+    declared_units: Mapping[str, str],
+    *,
+    timestamp_col: str = "timestamp",
+    pairs: tuple[tuple[str, str], ...] = (),
+    key_col: str | None = "neighbourhood_id",
+) -> pd.DataFrame:
+    """All unit and clock findings for ``frame`` as one table."""
+    rows = check_declared_units(frame, declared_units)
+    rows += [check_kw_kwh_pair(frame, kwh, kw) for kwh, kw in pairs]
+    stamps = frame[timestamp_col]
+    basis = time_basis(stamps)
+    status = OK if basis["basis"] != UNCLEAR else UNCLEAR
+    rows.append(_finding("time basis", timestamp_col, status, f"{basis['basis']}: {basis['reason']}"))
+    rows += clock_change_findings(stamps)
+    key = frame[key_col] if key_col and key_col in frame.columns else None
+    repeated = duplicate_timestamps(stamps, key)
+    rows.append(
+        _finding(
+            "clock change", "repeated timestamps", OK if repeated == 0 else WARNING, f"{repeated} repeated"
+        )
+    )
+    rows.append(check_interval(stamps))
+    return pd.DataFrame(rows, columns=["area", "item", "status", "detail"])
