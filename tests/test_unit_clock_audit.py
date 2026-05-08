@@ -24,7 +24,7 @@ from drg.analysis.unit_clock_audit import (
 
 
 def _stamps(start: str, end: str, tz: str | None = None) -> pd.Series:
-    """Half-hourly timestamps. With ``tz`` they follow the Europe/London wall clock (46 and 50 half-hour days)."""
+    """Half-hourly timestamps; with ``tz`` they follow the Europe/London wall clock."""
     if tz is None:
         return pd.Series(pd.date_range(start, end, freq="30min", inclusive="left"))
     utc = pd.date_range(start, end, freq="30min", inclusive="left", tz="UTC")
