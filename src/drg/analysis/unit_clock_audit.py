@@ -18,7 +18,6 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 
 from drg.analysis.report_io import data_period, update_run_report, write_report_table
@@ -241,7 +240,7 @@ def write_unit_clock_report(
     pairs: tuple[tuple[str, str], ...] = (),
     run_report: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Write ``unit_clock_audit.csv`` and a ``unit_clock_audit`` section with the time basis and the open items."""
+    """Write ``unit_clock_audit.csv`` and a ``unit_clock_audit`` section (time basis, open items)."""
     table = audit_units_and_clock(frame, declared_units, pairs=pairs)
     write_report_table(table, report_dir, "unit_clock_audit")
     summary = {
