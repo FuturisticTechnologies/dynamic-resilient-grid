@@ -34,3 +34,12 @@ the timestamp would multiply those rows. The step between timestamps must be 30 
 `unit_clock_audit.csv` (area, item, status, detail) and a `unit_clock_audit` section in
 `run_report.json` with the time basis, the counts by status, the open items and the dates
 of the data. The audit changes no data.
+## What to do with a finding
+
+* **Unit warning**: find where the column is made and correct the label or the conversion
+  there; do not rescale the column in the analysis.
+* **Unclear time basis**: confirm with the data provider whether the timestamps are UTC or
+  local, and record the answer in the run notes. Data that does not cover a clock-change
+  day cannot be classified by this check.
+* **Repeated timestamps**: on a local clock, convert to UTC or add the offset before any
+  join, resample or daily total.
