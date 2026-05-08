@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 
 import pandas as pd
-import pytest
 
 from drg.analysis.unit_clock_audit import (
     OK,
@@ -25,7 +24,7 @@ from drg.analysis.unit_clock_audit import (
 
 
 def _stamps(start: str, end: str, tz: str | None = None) -> pd.Series:
-    """Half-hourly local timestamps. With ``tz`` the wall clock is Europe/London and the days shorten and lengthen."""
+    """Half-hourly timestamps. With ``tz`` they follow the Europe/London wall clock (46 and 50 half-hour days)."""
     if tz is None:
         return pd.Series(pd.date_range(start, end, freq="30min", inclusive="left"))
     utc = pd.date_range(start, end, freq="30min", inclusive="left", tz="UTC")
