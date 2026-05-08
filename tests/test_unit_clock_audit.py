@@ -73,3 +73,32 @@ def test_kw_should_be_twice_kwh_for_half_hours():
     assert "same unit" in result["detail"]
     empty = pd.DataFrame({"e_kwh": [0.0], "p_kw": [0.0]})
     assert check_kw_kwh_pair(empty, "e_kwh", "p_kw")["status"] == UNCLEAR
+
+
+def test_clock_change_days_for_two_years():
+    days = clock_change_days([2013, 2014, 2013])
+    assert len(days) == 4
+    assert days["date"].iloc[0] == pd.Timestamp("2013-03-31")
+    assert days["date"].iloc[1] == pd.Timestamp("2013-10-27")
+    assert days["local_half_hours"].tolist() == [46, 50, 46, 50]
+
+
+def test_local_clock_has_46_and_50_half_hour_days():
+    counts = half_hours_per_day(_local()).set_index("date")
+    assert counts.loc["2013-03-31", "n_rows"] == 46
+    assert counts.loc["2013-10-27", "n_rows"] == 50
+    assert counts.loc["2013-10-27", "n_distinct"] == 48  # the repeated hour appears twice
+    assert time_basis(_local())["basis"] == "local clock"
+
+
+def test_uniform_clock_has_48_every_day():
+    assert time_basis(_uniform())["basis"] == "uniform 48"
+
+
+def test_basis_is_unclear_without_change_days_or_with_odd_counts():
+    quiet = _stamps("2013-05-01", "2013-05-05")
+    assert time_basis(quiet)["basis"] == UNCLEAR
+    assert time_basis(quiet)["n_change_days"] == 0
+    odd = _stamps("2013-03-30", "2013-04-02")
+    odd = odd[~((odd >= "2013-03-31 03:00") & (odd < "2013-03-31 05:00"))]
+    assert time_basis(odd)["basis"] == UNCLEAR
