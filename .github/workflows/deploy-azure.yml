@@ -119,9 +119,11 @@ jobs:
           done
 
       - name: Sign the images (keyless, Sigstore)
+        env:
+          REGISTRY: ${{ steps.infra.outputs.registry }}
         run: |
           while read -r image digest; do
-            cosign sign --yes "${{ steps.infra.outputs.registry }}/$image@$digest"
+            cosign sign --yes "$REGISTRY/$image@$digest"
           done < "$RUNNER_TEMP/digests.txt"
 
       - name: Attach build provenance to the images
