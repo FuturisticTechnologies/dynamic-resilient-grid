@@ -104,3 +104,9 @@ def _has_cycle(inputs: dict[str, list[str]], start: str) -> bool:
         return False
 
     return visit(start)
+
+
+def raw_sources(register: pd.DataFrame, step_id: str) -> list[str]:
+    """Step ids of the raw sources in the lineage of ``step_id``."""
+    stage = dict(zip(register["step_id"], register["stage"]))
+    return sorted(s for s in upstream_steps(register, step_id) if stage.get(s) == "raw")
