@@ -159,3 +159,12 @@ def unused_steps(register: pd.DataFrame) -> list[str]:
         for s in register["step_id"]
         if s not in used and s not in set(register.loc[register["stage"] == "dashboard", "step_id"])
     ]
+
+
+def undocumented_steps(register: pd.DataFrame) -> pd.DataFrame:
+    """Steps with no owner, and open steps with no note saying why they are open."""
+    no_owner = register[register["owner"] == ""].assign(problem="no owner")
+    no_reason = register[(register["status"] == OPEN) & (register["note"] == "")].assign(
+        problem="open with no reason"
+    )
+    return pd.concat([no_owner, no_reason])[["step_id", "stage", "problem"]].reset_index(drop=True)
