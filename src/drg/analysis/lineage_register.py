@@ -121,3 +121,10 @@ def weakest_provenance(register: pd.DataFrame, step_id: str) -> str:
         if label[s] in PROVENANCE_ORDER
     ]
     return PROVENANCE_ORDER[max(ranks)] if ranks else "unknown"
+
+
+def open_steps(register: pd.DataFrame, step_id: str | None = None) -> list[str]:
+    """Open steps in the whole register, or only those a given value depends on."""
+    status = dict(zip(register["step_id"], register["status"]))
+    scope = register["step_id"].tolist() if step_id is None else upstream_steps(register, step_id)
+    return [s for s in scope if status[s] == OPEN]
