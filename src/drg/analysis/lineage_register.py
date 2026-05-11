@@ -44,3 +44,28 @@ def normalise_register(table: pd.DataFrame) -> pd.DataFrame:
         lambda cell: [p.strip() for p in cell.split(INPUT_SEPARATOR) if p.strip()]
     )
     return out
+
+
+def validate_register(register: pd.DataFrame) -> list[str]:
+    """Problems that stop a trace from being trusted; an empty list means the register is consistent."""
+    problems = []
+    ids = register["step_id"]
+    if (ids == "").any():
+        problems.append("a step has no step_id")
+    for step_id in ids[ids.duplicated()].unique():
+        problems.append(f"duplicate step_id {step_id}")
+    for row in register.itertuples():
+        if row.stage not in STAGES:
+            problems.append(f"{row.step_id}: unknown stage {row.stage!r}")
+        if row.provenance not in PROVENANCE_ORDER:
+            problems.append(f"{row.step_id}: unknown provenance {row.provenance!r}")
+        if row.status not in (OPEN, CLOSED):
+            problems.append(f"{row.step_id}: status must be open or closed")
+        if row.stage == "raw" and row.inputs:
+            problems.append(f"{row.step_id}: a raw source cannot have inputs")
+        if row.stage != "raw" and not row.inputs:
+            problems.append(f"{row.step_id}: {row.stage} step has no inputs")
+        for source in row.inputs:
+            if source not in set(ids):
+                problems.append(f"{row.step_id}: input {source} is not in the register")
+    return problems
