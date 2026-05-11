@@ -110,3 +110,14 @@ def raw_sources(register: pd.DataFrame, step_id: str) -> list[str]:
     """Step ids of the raw sources in the lineage of ``step_id``."""
     stage = dict(zip(register["step_id"], register["stage"]))
     return sorted(s for s in upstream_steps(register, step_id) if stage.get(s) == "raw")
+
+
+def weakest_provenance(register: pd.DataFrame, step_id: str) -> str:
+    """The weakest label among the steps ``step_id`` depends on (assumed is weaker than modelled)."""
+    label = dict(zip(register["step_id"], register["provenance"]))
+    ranks = [
+        PROVENANCE_ORDER.index(label[s])
+        for s in upstream_steps(register, step_id)
+        if label[s] in PROVENANCE_ORDER
+    ]
+    return PROVENANCE_ORDER[max(ranks)] if ranks else "unknown"
