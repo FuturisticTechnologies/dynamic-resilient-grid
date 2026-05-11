@@ -69,3 +69,38 @@ def validate_register(register: pd.DataFrame) -> list[str]:
             if source not in set(ids):
                 problems.append(f"{row.step_id}: input {source} is not in the register")
     return problems
+
+
+def upstream_steps(register: pd.DataFrame, step_id: str) -> list[str]:
+    """``step_id`` and every step it reads, directly or not, nearest first. A cycle is an error."""
+    inputs = dict(zip(register["step_id"], register["inputs"]))
+    if step_id not in inputs:
+        raise KeyError(f"unknown step {step_id}")
+    order: list[str] = []
+    seen: set[str] = set()
+    queue = [step_id]
+    while queue:
+        current = queue.pop(0)
+        if current in seen:
+            continue
+        seen.add(current)
+        order.append(current)
+        queue.extend(inputs.get(current, []))
+    if _has_cycle(inputs, step_id):
+        raise ValueError(f"lineage of {step_id} contains a cycle")
+    return order
+
+
+def _has_cycle(inputs: dict[str, list[str]], start: str) -> bool:
+    """Depth first search with a path stack."""
+    state: dict[str, int] = {}
+
+    def visit(node: str) -> bool:
+        state[node] = 1
+        for nxt in inputs.get(node, []):
+            if state.get(nxt) == 1 or (nxt not in state and nxt in inputs and visit(nxt)):
+                return True
+        state[node] = 2
+        return False
+
+    return visit(start)
