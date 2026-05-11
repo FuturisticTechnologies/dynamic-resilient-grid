@@ -147,3 +147,15 @@ def trace_dashboard_values(register: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def unused_steps(register: pd.DataFrame) -> list[str]:
+    """Steps that are not in the lineage of any dashboard value; usually dead code or a missing link."""
+    used: set[str] = set()
+    for step_id in register.loc[register["stage"] == "dashboard", "step_id"]:
+        used.update(upstream_steps(register, step_id))
+    return [
+        s
+        for s in register["step_id"]
+        if s not in used and s not in set(register.loc[register["stage"] == "dashboard", "step_id"])
+    ]
