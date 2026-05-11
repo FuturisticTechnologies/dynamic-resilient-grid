@@ -24,3 +24,23 @@ PROVENANCE_ORDER = ("measured", "published", "derived", "modelled", "assumed")
 OPEN = "open"
 CLOSED = "closed"
 INPUT_SEPARATOR = ";"
+
+
+def load_register(path: str | Path) -> pd.DataFrame:
+    """The register with ``inputs`` as a list of step ids (a cell holds ids separated by semicolons)."""
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    return normalise_register(table)
+
+
+def normalise_register(table: pd.DataFrame) -> pd.DataFrame:
+    """Trim spaces, split ``inputs`` into a list and check the columns are there."""
+    missing = [c for c in REGISTER_COLUMNS if c not in table.columns]
+    if missing:
+        raise ValueError(f"register is missing columns: {missing}")
+    out = table[list(REGISTER_COLUMNS)].copy()
+    for column in REGISTER_COLUMNS:
+        out[column] = out[column].fillna("").astype(str).str.strip()
+    out["inputs"] = out["inputs"].map(
+        lambda cell: [p.strip() for p in cell.split(INPUT_SEPARATOR) if p.strip()]
+    )
+    return out
