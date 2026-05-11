@@ -128,3 +128,22 @@ def open_steps(register: pd.DataFrame, step_id: str | None = None) -> list[str]:
     status = dict(zip(register["step_id"], register["status"]))
     scope = register["step_id"].tolist() if step_id is None else upstream_steps(register, step_id)
     return [s for s in scope if status[s] == OPEN]
+
+
+def trace_dashboard_values(register: pd.DataFrame) -> pd.DataFrame:
+    """For each dashboard step: raw sources, depth, weakest provenance label and the open steps behind it."""
+    rows = []
+    for row in register[register["stage"] == "dashboard"].itertuples():
+        chain = upstream_steps(register, row.step_id)
+        rows.append(
+            {
+                "dashboard_value": row.step_id,
+                "description": row.description,
+                "n_steps": len(chain),
+                "raw_sources": ", ".join(raw_sources(register, row.step_id)),
+                "weakest_provenance": weakest_provenance(register, row.step_id),
+                "n_open_steps": len(open_steps(register, row.step_id)),
+                "open_steps": ", ".join(open_steps(register, row.step_id)),
+            }
+        )
+    return pd.DataFrame(rows)
