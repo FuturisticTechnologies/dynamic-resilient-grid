@@ -168,3 +168,44 @@ def undocumented_steps(register: pd.DataFrame) -> pd.DataFrame:
         problem="open with no reason"
     )
     return pd.concat([no_owner, no_reason])[["step_id", "stage", "problem"]].reset_index(drop=True)
+
+
+def write_lineage_report(
+    register: pd.DataFrame,
+    report_dir: str | Path,
+    *,
+    run_date: str,
+    run_report: str | Path | None = None,
+) -> dict[str, Any]:
+    """Write the trace and open-step tables and add a ``lineage_register`` section to the run report.
+
+    The register must be consistent first (see ``validate_register``); ``run_date`` is YYYY-MM-DD.
+    """
+    problems = validate_register(register)
+    if problems:
+        raise ValueError("register is not consistent: " + "; ".join(problems))
+    trace = trace_dashboard_values(register)
+    gaps = undocumented_steps(register)
+    write_report_table(trace, report_dir, "lineage_dashboard_values")
+    write_report_table(
+        register.assign(inputs=register["inputs"].map(INPUT_SEPARATOR.join)), report_dir, "lineage_register"
+    )
+    write_report_table(gaps, report_dir, "lineage_undocumented_steps")
+    summary = {
+        "n_steps": int(len(register)),
+        "n_dashboard_values": int(len(trace)),
+        "n_open_steps": len(open_steps(register)),
+        "open_steps": open_steps(register),
+        "unused_steps": unused_steps(register),
+        "dashboard_values_depending_on_assumed": trace.loc[
+            trace["weakest_provenance"] == "assumed", "dashboard_value"
+        ].tolist(),
+        "n_undocumented": int(len(gaps)),
+    }
+    update_run_report(
+        run_report or Path(report_dir) / "run_report.json",
+        "lineage_register",
+        summary,
+        {"start": run_date, "end": run_date},
+    )
+    return {"trace": trace, "undocumented": gaps, "summary": summary}
