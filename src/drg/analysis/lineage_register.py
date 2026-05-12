@@ -191,6 +191,7 @@ def write_lineage_report(
         register.assign(inputs=register["inputs"].map(INPUT_SEPARATOR.join)), report_dir, "lineage_register"
     )
     write_report_table(gaps, report_dir, "lineage_undocumented_steps")
+    write_report_table(provenance_counts(register), report_dir, "lineage_provenance_counts")
     summary = {
         "n_steps": int(len(register)),
         "n_dashboard_values": int(len(trace)),
