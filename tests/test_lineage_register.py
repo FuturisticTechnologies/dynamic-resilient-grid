@@ -55,3 +55,36 @@ ROWS = [
 
 def _register(rows=ROWS) -> pd.DataFrame:
     return normalise_register(pd.DataFrame(rows, columns=COLUMNS))
+
+
+def test_inputs_become_lists_and_spaces_are_trimmed():
+    register = _register().set_index("step_id")
+    assert register.loc["hh_demand", "inputs"] == ["clean", "weather"]
+    assert register.loc["lcl", "inputs"] == []
+
+
+def test_missing_columns_are_an_error():
+    with pytest.raises(ValueError, match="missing columns"):
+        normalise_register(pd.DataFrame({"step_id": ["a"]}))
+
+
+def test_consistent_register_has_no_problems():
+    assert validate_register(_register()) == []
+
+
+def test_problems_are_named():
+    rows = [list(r) for r in ROWS]
+    rows[3][1] = "wash"  # unknown stage
+    rows[4][3] = "clean; nothing"  # input not in the register
+    rows[0][3] = "weather"  # a raw source with an input
+    rows[1][4] = "guess"  # unknown label
+    rows.append(list(rows[0]))  # duplicate id
+    problems = "\n".join(validate_register(_register(rows)))
+    for expected in (
+        "unknown stage",
+        "input nothing is not in the register",
+        "cannot have inputs",
+        "unknown provenance",
+        "duplicate step_id lcl",
+    ):
+        assert expected in problems
