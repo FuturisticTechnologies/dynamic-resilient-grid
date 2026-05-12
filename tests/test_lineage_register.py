@@ -88,3 +88,30 @@ def test_problems_are_named():
         "duplicate step_id lcl",
     ):
         assert expected in problems
+
+
+def test_upstream_steps_are_nearest_first_and_complete():
+    chain = upstream_steps(_register(), "ev_peak_kw")
+    assert chain[0] == "ev_peak_kw"
+    assert chain[1] == "ev_load"
+    assert set(chain) == {"ev_peak_kw", "ev_load", "hh_demand", "ev_assumptions", "clean", "weather", "lcl"}
+
+
+def test_raw_sources_behind_each_dashboard_value():
+    assert raw_sources(_register(), "peak_kw") == ["lcl", "weather"]
+    assert raw_sources(_register(), "ev_peak_kw") == ["ev_assumptions", "lcl", "weather"]
+
+
+def test_weakest_provenance_follows_the_lineage():
+    register = _register()
+    assert weakest_provenance(register, "peak_kw") == "derived"
+    assert weakest_provenance(register, "ev_peak_kw") == "assumed"
+
+
+def test_unknown_step_and_cycle_are_errors():
+    with pytest.raises(KeyError):
+        upstream_steps(_register(), "nothing")
+    rows = [list(r) for r in ROWS]
+    rows[3][3] = "peak_kw"  # clean now reads a dashboard value that reads clean
+    with pytest.raises(ValueError, match="cycle"):
+        upstream_steps(_register(rows), "peak_kw")
