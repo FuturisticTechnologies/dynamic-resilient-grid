@@ -180,6 +180,7 @@ jobs:
         env:
           REGISTRY: ${{ steps.infra.outputs.registry }}
         run: |
+          [[ -s "$RUNNER_TEMP/digests.txt" ]] || { echo "::error::no image digests resolved"; exit 1; }
           while read -r image digest; do
             cosign verify \
               --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
