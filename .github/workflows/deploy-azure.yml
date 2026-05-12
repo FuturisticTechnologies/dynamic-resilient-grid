@@ -186,6 +186,11 @@ jobs:
               --certificate-oidc-issuer https://token.actions.githubusercontent.com \
               "$REGISTRY/$image@$digest" >/dev/null \
               || { echo "::error::$image is not signed by this repository"; exit 1; }
+            cosign verify-attestation --type slsaprovenance \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$REGISTRY/$image@$digest" >/dev/null \
+              || { echo "::error::$image has no build provenance"; exit 1; }
           done < "$RUNNER_TEMP/digests.txt"
 
       - name: Roll out the new images
