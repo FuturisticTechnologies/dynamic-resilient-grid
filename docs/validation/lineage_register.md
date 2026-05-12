@@ -46,3 +46,8 @@ dated with the run date. A register that is not consistent is not reported.
 A dashboard value that depends on an `assumed` step should say so where it is shown. Open
 steps behind a value should be closed, or named in the notes, before the value is quoted
 outside the project.
+## Keeping it up to date
+
+Add a row when a new source, step or dashboard value is added, and change `status` to
+`closed` only when the step is documented and has been checked. Run the report after each
+change; a new `unused_steps` entry usually means a link is missing in `inputs`.
