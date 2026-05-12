@@ -115,3 +115,23 @@ def test_unknown_step_and_cycle_are_errors():
     rows[3][3] = "peak_kw"  # clean now reads a dashboard value that reads clean
     with pytest.raises(ValueError, match="cycle"):
         upstream_steps(_register(rows), "peak_kw")
+
+
+def test_open_steps_overall_and_for_one_value():
+    register = _register()
+    assert open_steps(register) == ["ev_assumptions", "ev_load"]
+    assert open_steps(register, "peak_kw") == []
+    assert open_steps(register, "ev_peak_kw") == ["ev_load", "ev_assumptions"]
+
+
+def test_unused_steps_and_provenance_counts():
+    assert unused_steps(_register()) == ["old_extract"]
+    counts = provenance_counts(_register()).set_index("provenance")["n_steps"]
+    assert counts["measured"] == 2 and counts["assumed"] == 1 and counts["modelled"] == 2
+    assert counts.sum() == 9
+
+
+def test_steps_without_an_owner_or_a_reason():
+    gaps = undocumented_steps(_register())
+    assert gaps["step_id"].tolist() == ["ev_load", "ev_load"]
+    assert gaps["problem"].tolist() == ["no owner", "open with no reason"]
