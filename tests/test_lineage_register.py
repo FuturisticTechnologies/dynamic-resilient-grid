@@ -135,3 +135,29 @@ def test_steps_without_an_owner_or_a_reason():
     gaps = undocumented_steps(_register())
     assert gaps["step_id"].tolist() == ["ev_load", "ev_load"]
     assert gaps["problem"].tolist() == ["no owner", "open with no reason"]
+
+
+def test_trace_table_has_one_row_per_dashboard_value():
+    trace = trace_dashboard_values(_register()).set_index("dashboard_value")
+    assert list(trace.index) == ["peak_kw", "ev_peak_kw"]
+    assert trace.loc["ev_peak_kw", "weakest_provenance"] == "assumed"
+    assert trace.loc["ev_peak_kw", "n_open_steps"] == 2
+    assert trace.loc["peak_kw", "raw_sources"] == "lcl, weather"
+
+
+def test_report_is_written_and_dated(tmp_path):
+    result = write_lineage_report(_register(), tmp_path, run_date="2026-05-11")
+    section = json.loads((tmp_path / "run_report.json").read_text(encoding="utf-8"))["lineage_register"]
+    assert section["open_steps"] == ["ev_assumptions", "ev_load"]
+    assert section["unused_steps"] == ["old_extract"]
+    assert section["dashboard_values_depending_on_assumed"] == ["ev_peak_kw"]
+    assert section["data_period"] == {"start": "2026-05-11", "end": "2026-05-11"}
+    assert (tmp_path / "lineage_provenance_counts.csv").exists()
+    assert result["summary"]["n_undocumented"] == 2
+
+
+def test_an_inconsistent_register_is_not_reported(tmp_path):
+    rows = [list(r) for r in ROWS]
+    rows[4][3] = "clean; nothing"
+    with pytest.raises(ValueError, match="not consistent"):
+        write_lineage_report(_register(rows), tmp_path, run_date="2026-05-11")
