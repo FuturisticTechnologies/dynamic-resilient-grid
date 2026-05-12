@@ -209,3 +209,11 @@ def write_lineage_report(
         {"start": run_date, "end": run_date},
     )
     return {"trace": trace, "undocumented": gaps, "summary": summary}
+
+
+def provenance_counts(register: pd.DataFrame) -> pd.DataFrame:
+    """Number of steps for each provenance label, in the order from strongest to weakest."""
+    counts = register["provenance"].value_counts()
+    return pd.DataFrame(
+        {"provenance": list(PROVENANCE_ORDER), "n_steps": [int(counts.get(p, 0)) for p in PROVENANCE_ORDER]}
+    )
