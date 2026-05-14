@@ -4,7 +4,20 @@ on:
   schedule:
     - cron: "0 18 * * 1-5"   # scale down after working hours (UTC)
     - cron: "0 6 * * 1-5"    # scale back up before the working day (UTC)
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Scale the dashboards down or back up now (manual override)
+        type: choice
+        options: [down, up]
+        default: down
+      environment:
+        description: Non-production environment to scale
+        type: choice
+        options: [dev, test]
+        default: dev
 
 permissions:
   id-token: write
   contents: read
+
