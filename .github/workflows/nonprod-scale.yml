@@ -21,3 +21,16 @@ permissions:
   id-token: write
   contents: read
 
+
+jobs:
+  scale:
+    name: Scale ${{ matrix.env }} dashboards
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.environment)) || fromJSON('["dev","test"]') }}
+    environment: ${{ matrix.env }}
+    steps:
+      - name: Show the selected environment
+        run: echo "Scaling rg-drg-${{ matrix.env }}"
