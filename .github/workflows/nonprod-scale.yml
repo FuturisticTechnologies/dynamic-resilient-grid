@@ -1,0 +1,10 @@
+name: Non-production out-of-hours scale
+
+on:
+  schedule:
+    - cron: "0 18 * * 1-5"   # scale down after working hours (UTC)
+    - cron: "0 6 * * 1-5"    # scale back up before the working day (UTC)
+
+permissions:
+  id-token: write
+  contents: read
