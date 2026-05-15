@@ -32,5 +32,7 @@ jobs:
         env: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.environment)) || fromJSON('["dev","test"]') }}
     environment: ${{ matrix.env }}
     steps:
-      - name: Show the selected environment
-        run: echo "Scaling rg-drg-${{ matrix.env }}"
+      - name: Show the selected action
+        env:
+          ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || (github.event.schedule == '0 18 * * 1-5' && 'down' || 'up') }}
+        run: echo "Action for ${{ matrix.env }}: $ACTION"
