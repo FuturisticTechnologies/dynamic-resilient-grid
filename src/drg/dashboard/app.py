@@ -26,62 +26,24 @@ from __future__ import annotations
 
 import json
 import sys
-import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 if __package__ in (None, ""):  # allow `streamlit run src/drg/dashboard/app.py`
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drg import __version__  # noqa: E402
-from drg.analysis.parameter_audit import (  # noqa: E402
-    audit_figures,
-    audit_warnings,
-    load_planning_ranges,
-)
-from drg.analysis.studio import adoption_levels, studio_readout  # noqa: E402
 from drg.config import load_config  # noqa: E402
 from drg.dashboard.banner import banner_for  # noqa: E402
-from drg.dashboard.definitions import (  # noqa: E402
-    STRESS_STATEMENT,
-    WORDING_STATUS,
-    threshold_method_text,
-    threshold_table,
-)
-from drg.dashboard.theme import (  # noqa: E402
-    INK_MUTED,
-    SEQUENTIAL_BLUE,
-    SERIES,
-    STATUS,
-    base_layout,
-    severity_badge,
-)
 from drg.data.context_panel import SnapshotCache, build_panel  # noqa: E402
 from drg.data.external_apis import fetch_context_snapshot  # noqa: E402
-from drg.simulation.electrification import (  # noqa: E402
-    EVConfig,
-    HeatPumpConfig,
-    apply_scenario,
-)
-from drg.streaming import (  # noqa: E402
-    REPLAY_LABEL,
-    SPEED_CHOICES,
-    ReplaySession,
-    StreamingReplayEngine,
-)
 from drg.status import STATUS_FILE, read_status  # noqa: E402
 from drg.stress.detection import (  # noqa: E402
     compute_thresholds,
     detect_stress,
-    diurnal_stress_profile,
-    stress_events,
-    stress_summary,
 )
-from drg.stress.severity import ALERT_FORECAST, ALERT_LABELS, SeverityBands, classify_severity  # noqa: E402
 
 st.set_page_config(
     page_title="Dynamic Resilient Grid",
