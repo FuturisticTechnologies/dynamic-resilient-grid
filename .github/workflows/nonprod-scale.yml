@@ -45,7 +45,14 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Show the selected action
+      - name: Scale the dashboard
         env:
           ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || (github.event.schedule == '0 18 * * 1-5' && 'down' || 'up') }}
-        run: echo "Action for ${{ matrix.env }}: $ACTION"
+          ENV_NAME: ${{ matrix.env }}
+        run: |
+          RG="rg-drg-$ENV_NAME"
+          APP="ca-drg-$ENV_NAME-dash"
+          # down: idle dashboard scales to zero; up: keep one replica warm for the working day
+          if [[ "$ACTION" == "down" ]]; then MIN=0; else MIN=1; fi
+          az containerapp update -n "$APP" -g "$RG" \
+            --min-replicas "$MIN" --max-replicas 1 --only-show-errors
