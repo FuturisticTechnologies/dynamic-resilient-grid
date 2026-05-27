@@ -51,3 +51,28 @@ class StageCheckpoints:
             log.info("configuration changed since the last run; re-running every stage")
             return []
         return list(manifest.get("completed", []))
+
+    def run(self, name: str, fn: Callable[[], T]) -> T:
+        """Return the stage result, from its checkpoint when it can be reused."""
+        path = self.dir / f"{name}.pkl"
+        if self.resume and name in self._completed and path.exists():
+            with path.open("rb") as fh:
+                value: T = pickle.load(fh)
+            self.reused.append(name)
+            log.info("stage %s: reusing the checkpoint from the previous run", name)
+            return value
+
+        value = fn()
+        self.rerun.append(name)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as fh:
+            pickle.dump(value, fh, protocol=pickle.HIGHEST_PROTOCOL)
+        if name not in self._completed:
+            self._completed.append(name)
+        self._write_manifest()
+        return value
+
+    def _write_manifest(self) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        manifest = {"fingerprint": self.fingerprint, "completed": self._completed}
+        (self.dir / MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
