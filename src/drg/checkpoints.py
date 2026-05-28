@@ -62,6 +62,10 @@ class StageCheckpoints:
             log.info("stage %s: reusing the checkpoint from the previous run", name)
             return value
 
+        # a re-run stage makes every later checkpoint stale: drop them before running
+        if name in self._completed:
+            self._completed = self._completed[: self._completed.index(name)]
+            self._write_manifest()
         value = fn()
         self.rerun.append(name)
         self.dir.mkdir(parents=True, exist_ok=True)
