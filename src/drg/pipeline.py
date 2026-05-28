@@ -453,13 +453,13 @@ def run_all(
     features = ckpt.run("features", lambda: stage_features(cfg, force=force))
     training = ckpt.run("train", lambda: stage_train(cfg, features, train_lstm=not skip_lstm))
     stress = ckpt.run("stress", lambda: stage_stress(cfg, demand))
-    grid, headline, _ = stage_scenarios(cfg, demand, stress.thresholds)
-    weather_response = stage_heat_pump_weather(cfg)
+    grid, headline, _ = ckpt.run("scenarios", lambda: stage_scenarios(cfg, demand, stress.thresholds))
+    weather_response = ckpt.run("heat_pump_weather", lambda: stage_heat_pump_weather(cfg))
 
     explain: dict[str, Any] = {}
     if not skip_explain:
         try:
-            explain = stage_explain(cfg, training.best, features)
+            explain = ckpt.run("explain", lambda: stage_explain(cfg, training.best, features))
         except Exception as exc:  # pragma: no cover
             log.warning("explainability stage failed: %s", exc)
 
