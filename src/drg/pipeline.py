@@ -451,8 +451,8 @@ def run_all(
     demand = ckpt.run("ingest", lambda: stage_ingest(cfg, force=force, allow_network=allow_network))
     eda = ckpt.run("eda", lambda: stage_eda(cfg, demand))
     features = ckpt.run("features", lambda: stage_features(cfg, force=force))
-    training = stage_train(cfg, features, train_lstm=not skip_lstm)
-    stress = stage_stress(cfg, demand)
+    training = ckpt.run("train", lambda: stage_train(cfg, features, train_lstm=not skip_lstm))
+    stress = ckpt.run("stress", lambda: stage_stress(cfg, demand))
     grid, headline, _ = stage_scenarios(cfg, demand, stress.thresholds)
     weather_response = stage_heat_pump_weather(cfg)
 
