@@ -494,6 +494,7 @@ def run_all(
         "equipment_profile": cfg.equipment,
         "heat_pump_weather_response": weather_response,
         "explainability": explain,
+        "stages": {"reused": ckpt.reused, "rerun": ckpt.rerun},
     }
     path = cfg.paths.report_dir / "run_report.json"
     path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
