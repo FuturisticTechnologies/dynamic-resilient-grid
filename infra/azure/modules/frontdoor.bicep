@@ -4,6 +4,7 @@
 param tags object
 param profileName string
 param endpointName string
+param wafPolicyName string
 
 resource profile 'Microsoft.Cdn/profiles@2024-02-01' = {
   name: profileName
@@ -28,7 +29,39 @@ resource endpoint 'Microsoft.Cdn/profiles/afdEndpoints@2024-02-01' = {
   }
 }
 
+// Web application firewall: Microsoft managed rules (OWASP core rule set and bot
+// protection) in prevention mode, so matched requests are blocked, not just logged.
+resource wafPolicy 'Microsoft.Network/FrontDoorWebApplicationFirewallPolicies@2024-02-01' = {
+  name: wafPolicyName
+  location: 'global'
+  tags: tags
+  sku: {
+    name: 'Premium_AzureFrontDoor'
+  }
+  properties: {
+    policySettings: {
+      enabledState: 'Enabled'
+      mode: 'Prevention'
+      requestBodyCheck: 'Enabled'
+    }
+    managedRules: {
+      managedRuleSets: [
+        {
+          ruleSetType: 'Microsoft_DefaultRuleSet'
+          ruleSetVersion: '2.1'
+          ruleSetAction: 'Block'
+        }
+        {
+          ruleSetType: 'Microsoft_BotManagerRuleSet'
+          ruleSetVersion: '1.0'
+        }
+      ]
+    }
+  }
+}
+
 // the id the API checks on every forwarded request (X-Azure-FDID header)
 output frontDoorId string = profile.properties.frontDoorId
 output profileId string = profile.id
 output endpointHostName string = endpoint.properties.hostName
+output wafPolicyId string = wafPolicy.id
