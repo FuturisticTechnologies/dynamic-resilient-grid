@@ -6,6 +6,12 @@ param profileName string
 param endpointName string
 param wafPolicyName string
 
+@description('Requests per client IP per minute allowed on POST /scenario.')
+param scenarioRateLimitPerMinute int = 30
+
+@description('Requests per client IP per minute allowed on every other path.')
+param apiRateLimitPerMinute int = 300
+
 resource profile 'Microsoft.Cdn/profiles@2024-02-01' = {
   name: profileName
   location: 'global'
@@ -43,6 +49,55 @@ resource wafPolicy 'Microsoft.Network/FrontDoorWebApplicationFirewallPolicies@20
       enabledState: 'Enabled'
       mode: 'Prevention'
       requestBodyCheck: 'Enabled'
+    }
+    customRules: {
+      rules: [
+        {
+          // scenario runs are the expensive call, so they get the tightest limit
+          name: 'RateLimitScenarioPost'
+          priority: 10
+          enabledState: 'Enabled'
+          ruleType: 'RateLimitRule'
+          rateLimitDurationInMinutes: 1
+          rateLimitThreshold: scenarioRateLimitPerMinute
+          matchConditions: [
+            {
+              matchVariable: 'RequestMethod'
+              operator: 'Equal'
+              matchValue: [
+                'POST'
+              ]
+            }
+            {
+              matchVariable: 'RequestUri'
+              operator: 'Contains'
+              matchValue: [
+                '/scenario'
+              ]
+            }
+          ]
+          action: 'Block'
+        }
+        {
+          // every other request, counted per client IP
+          name: 'RateLimitAll'
+          priority: 20
+          enabledState: 'Enabled'
+          ruleType: 'RateLimitRule'
+          rateLimitDurationInMinutes: 1
+          rateLimitThreshold: apiRateLimitPerMinute
+          matchConditions: [
+            {
+              matchVariable: 'RequestUri'
+              operator: 'Contains'
+              matchValue: [
+                '/'
+              ]
+            }
+          ]
+          action: 'Block'
+        }
+      ]
     }
     managedRules: {
       managedRuleSets: [
