@@ -36,6 +36,12 @@ param keyVaultName string
 @description('Whether an OpenWeatherMap key was stored in Key Vault. When false the apps run on the key-free Open-Meteo fallback and no secret reference is created.')
 param hasOpenWeatherKey bool = false
 
+@description('Front Door profile id. When set, the API rejects requests that did not come through Front Door (DRG-203).')
+param frontDoorId string = ''
+
+@description('Front Door endpoint host name. When set, the dashboard calls the API through Front Door.')
+param frontDoorHostName string = ''
+
 var volumeName = 'drg-data'
 var mountPath = '/app/shared'
 
@@ -147,7 +153,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2Gi'
           }
-          env: commonEnv
+          env: concat(commonEnv, empty(frontDoorId) ? [] : [ { name: 'DRG_FRONT_DOOR_ID', value: frontDoorId } ])
           volumeMounts: [
             { volumeName: volumeName, mountPath: mountPath }
           ]
@@ -236,7 +242,7 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
             memory: '2Gi'
           }
           env: concat(commonEnv, [
-            { name: 'DRG_API_URL', value: 'https://${api.properties.configuration.ingress.fqdn}' }
+            { name: 'DRG_API_URL', value: 'https://${empty(frontDoorHostName) ? api.properties.configuration.ingress.fqdn : frontDoorHostName}' }
           ])
           volumeMounts: [
             { volumeName: volumeName, mountPath: mountPath }
