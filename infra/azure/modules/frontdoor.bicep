@@ -5,6 +5,7 @@ param tags object
 param profileName string
 param endpointName string
 param wafPolicyName string
+param workspaceId string
 
 @description('Requests per client IP per minute allowed on POST /scenario.')
 param scenarioRateLimitPerMinute int = 30
@@ -138,6 +139,25 @@ resource securityPolicy 'Microsoft.Cdn/profiles/securityPolicies@2024-02-01' = {
         }
       ]
     }
+  }
+}
+
+// WAF decisions and access logs go to the same Log Analytics workspace as the apps
+resource frontDoorDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'diag-frontdoor'
+  scope: profile
+  properties: {
+    workspaceId: workspaceId
+    logs: [
+      {
+        category: 'FrontDoorWebApplicationFirewallLog'
+        enabled: true
+      }
+      {
+        category: 'FrontDoorAccessLog'
+        enabled: true
+      }
+    ]
   }
 }
 
