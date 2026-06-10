@@ -7,6 +7,9 @@ param appInsightsName string
 @description('Log retention in days.')
 param retentionInDays int = 30
 
+@description('Daily ingestion cap in GB for the workspace. -1 means no cap (DRG-204).')
+param dailyCapGb int = 5
+
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: workspaceName
   location: location
@@ -16,6 +19,9 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
       name: 'PerGB2018'
     }
     retentionInDays: retentionInDays
+    workspaceCapping: {
+      dailyQuotaGb: dailyCapGb
+    }
     features: {
       enableLogAccessUsingOnlyResourcePermissions: true
     }
@@ -56,6 +62,7 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 output workspaceId string = workspace.id
+output workspaceName string = workspace.name
 output customerId string = workspace.properties.customerId
 #disable-next-line outputs-should-not-contain-secrets
 output primarySharedKey string = workspace.listKeys().primarySharedKey
