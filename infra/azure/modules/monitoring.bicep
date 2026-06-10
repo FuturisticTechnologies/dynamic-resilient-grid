@@ -22,6 +22,25 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   }
 }
 
+// High-volume tables that no alert or workbook queries move to the Basic plan (DRG-204).
+// The alert queries use AppRequests, ContainerApp*_CL and AzureDiagnostics, which stay
+// on the Analytics plan.
+resource appTracesTable 'Microsoft.OperationalInsights/workspaces/tables@2023-09-01' = {
+  parent: workspace
+  name: 'AppTraces'
+  properties: {
+    plan: 'Basic'
+  }
+}
+
+resource appDependenciesTable 'Microsoft.OperationalInsights/workspaces/tables@2023-09-01' = {
+  parent: workspace
+  name: 'AppDependencies'
+  properties: {
+    plan: 'Basic'
+  }
+}
+
 resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
   name: appInsightsName
   location: location
