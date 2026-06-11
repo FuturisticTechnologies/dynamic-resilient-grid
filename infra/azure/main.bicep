@@ -62,6 +62,9 @@ param networkIsolation bool = false
 @description('Governance policies: false = audit only, true = deny non-compliant resources (DRG-194).')
 param policyEnforce bool = false
 
+@description('Daily log ingestion cap in GB for the workspace. -1 means no cap (DRG-204).')
+param dailyLogCapGb int = 5
+
 @description('Monthly cost budget for the resource group, in the billing currency.')
 param monthlyBudget int = 150
 
@@ -95,6 +98,7 @@ module monitoring 'modules/monitoring.bicep' = {
     tags: tags
     workspaceName: 'log-${baseName}'
     appInsightsName: 'appi-${baseName}'
+    dailyCapGb: dailyLogCapGb
   }
 }
 
@@ -280,6 +284,18 @@ module jobAlerts 'modules/job-alerts.bicep' = {
     jobName: apps.outputs.pipelineJobName
     workspaceId: monitoring.outputs.workspaceId
     alertEmail: alertEmail
+  }
+}
+
+// log ingestion: alert at 80% of the daily cap (DRG-204)
+module logCostAlerts 'modules/log-cost-alerts.bicep' = {
+  name: 'log-cost-alerts'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    actionGroupId: jobAlerts.outputs.actionGroupId
+    dailyCapGb: dailyLogCapGb
   }
 }
 
