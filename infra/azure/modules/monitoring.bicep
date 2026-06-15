@@ -62,7 +62,6 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 output workspaceId string = workspace.id
-output workspaceName string = workspace.name
 output customerId string = workspace.properties.customerId
 #disable-next-line outputs-should-not-contain-secrets
 output primarySharedKey string = workspace.listKeys().primarySharedKey
