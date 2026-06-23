@@ -1,0 +1,44 @@
+name: Base image rebuild
+
+# Rebuilds the three DRG images every week and whenever someone runs it by hand, so
+# no running image falls more than a week behind its base (DRG-205). The rebuild goes
+# through the tests and the vulnerability scan before the dev deploy.
+
+on:
+  schedule:
+    - cron: '0 5 * * 1'      # Mondays 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-image-rebuild
+  cancel-in-progress: false
+
+jobs:
+  resolve-base:
+    name: Resolve the base image digest
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.pin.outputs.changed }}
+      digest: ${{ steps.pin.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # rewrites docker/Dockerfile.* when the tag has moved and reports the new digest
+      - name: Move the base image pins
+        id: pin
+        run: python scripts/pin_base_image.py
+
+      - name: Keep the moved pins for the later jobs
+        if: steps.pin.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dockerfile-pins
+          path: docker/Dockerfile.*
+          retention-days: 7
