@@ -88,3 +88,37 @@ jobs:
             "$RUNNER_TEMP/bin/trivy" image --severity CRITICAL,HIGH --ignore-unfixed \
               --ignorefile .trivyignore --exit-code 1 "drg-$name:${{ steps.tag.outputs.value }}"
           done
+
+  open-pin-pr:
+    name: Propose the moved base image pins
+    runs-on: ubuntu-latest
+    needs: [resolve-base, test-and-scan]
+    if: needs.resolve-base.outputs.changed == 'true'
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dockerfile-pins
+          path: docker
+
+      # the merge to main runs deploy-azure.yml, which deploys the rebuilt images to dev
+      - name: Commit the pins on a branch and open a pull request
+        run: |
+          branch="bot/base-image-${{ needs.resolve-base.outputs.digest }}"
+          branch="${branch:0:40}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add docker/Dockerfile.*
+          git commit -m "DRG-205 : move the Python base image pin to ${{ needs.resolve-base.outputs.digest }}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "Rebuild images on the new Python base image" \
+            --body "Weekly base image check (DRG-205). The rebuilt images passed the tests and the Critical/High scan."
+          gh pr merge "$branch" --auto --squash
