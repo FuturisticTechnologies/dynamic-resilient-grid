@@ -47,8 +47,6 @@ jobs:
     name: Test and scan the rebuilt images
     runs-on: ubuntu-latest
     needs: resolve-base
-    outputs:
-      image-tag: ${{ steps.tag.outputs.value }}
     steps:
       - uses: actions/checkout@v4
 
