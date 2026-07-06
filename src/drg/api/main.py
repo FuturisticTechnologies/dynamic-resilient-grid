@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from functools import lru_cache
 from typing import Any
 
@@ -116,6 +117,35 @@ def _bundle() -> ModelBundle:
 
 def _read_json(path) -> Any:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
+# ===========================================================================
+# readiness: artifacts are loaded before the replica takes traffic (DRG-207)
+# ===========================================================================
+_STARTED_AT = time.monotonic()
+_readiness: dict[str, Any] = {"ready": False, "time_to_ready_s": None, "missing": []}
+
+
+def load_artifacts() -> list[str]:
+    """Load the demand window, stress thresholds and champion model.
+
+    Returns the artifacts that could not be loaded, each with its reason. The replica
+    reports ready only when the list is empty. Failed loads are not cached, so a later
+    call retries once the file has appeared.
+    """
+    missing: list[str] = []
+    for name, loader in (("demand", _demand), ("thresholds", _thresholds), ("model", _bundle)):
+        try:
+            loader()
+        except HTTPException as exc:
+            missing.append(f"{name}: {exc.detail}")
+        except Exception as exc:  # unreadable or corrupt artifact
+            missing.append(f"{name}: {exc}")
+    _readiness["missing"] = missing
+    _readiness["ready"] = not missing
+    if not missing and _readiness["time_to_ready_s"] is None:
+        _readiness["time_to_ready_s"] = round(time.monotonic() - _STARTED_AT, 3)
+    return missing
 
 
 # ===========================================================================
