@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cost-control check (DRG-177). Confirms that idle capacity really is idle:
 #   - the API Container App can scale to zero (minReplicas = 0)
-#   - the Azure ML cpu-cluster idles at zero nodes
+#   - the Azure ML cpu-cluster and cpu-lowpri clusters idle at zero nodes (DRG-206)
 #   - at most one blue/green deployment is left behind on drg-forecast
 # usage: verify_scale_to_zero.sh <resource-group> <environment>
 set -uo pipefail
@@ -28,6 +28,9 @@ check "API minReplicas" "$min" 0 eq
 nodes=$(az ml compute show -n cpu-cluster -g "$RG" -w "$WS" \
           --query properties.properties.scaleSettings.minNodeCount -o tsv)
 check "cpu-cluster minNodeCount" "$nodes" 0 eq
+
+lowpri=$(az ml compute show -n cpu-lowpri -g "$RG" -w "$WS"            --query properties.properties.scaleSettings.minNodeCount -o tsv)
+check "cpu-lowpri minNodeCount" "$lowpri" 0 eq
 
 slots=$(az ml online-deployment list --endpoint-name drg-forecast -g "$RG" -w "$WS" \
           --query "length([])" -o tsv)
