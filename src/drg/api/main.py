@@ -189,6 +189,21 @@ def health() -> dict[str, Any]:
     }
 
 
+@app.get("/ready")
+def ready() -> dict[str, Any]:
+    """200 once every artifact is loaded; 503 with the reason until then (DRG-207).
+
+    Container Apps sends traffic to a replica only after this returns 200.
+    """
+    if not _readiness["ready"]:
+        load_artifacts()  # an artifact may have landed on the share since start-up
+    if _readiness["ready"]:
+        return {"ready": True, "time_to_ready_s": _readiness["time_to_ready_s"]}
+    detail = "Artifacts not loaded: " + "; ".join(_readiness["missing"])
+    log.warning(detail)
+    raise HTTPException(status_code=503, detail=detail)
+
+
 @app.get("/context")
 def context() -> dict[str, Any]:
     """Live temperature and grid carbon intensity for the study location."""
