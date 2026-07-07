@@ -148,6 +148,15 @@ def load_artifacts() -> list[str]:
     return missing
 
 
+@app.on_event("startup")
+def _load_on_startup() -> None:
+    missing = load_artifacts()
+    if missing:
+        log.warning("API started without its artifacts: %s", "; ".join(missing))
+    else:
+        log.info("API ready after %.3fs", _readiness["time_to_ready_s"])
+
+
 # ===========================================================================
 # schemas
 # ===========================================================================
