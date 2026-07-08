@@ -2,7 +2,8 @@
 
 Endpoints (matching the JSON API surface in the proposal architecture):
 
-    GET  /health              liveness / readiness for Azure Container Apps
+    GET  /health              liveness for Azure Container Apps
+    GET  /ready               readiness: 200 once the artifacts are loaded, else 503
     GET  /context             live weather + carbon intensity
     GET  /neighbourhoods      configured sites and their stress thresholds
     GET  /forecast            rolling one-step-ahead forecast + stress alert
