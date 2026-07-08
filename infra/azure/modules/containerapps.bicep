@@ -166,7 +166,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             }
             {
               type: 'Readiness'
-              httpGet: { path: '/health', port: 8000 }
+              httpGet: { path: '/ready', port: 8000 }   // 503 until the artifacts are loaded (DRG-207)
               initialDelaySeconds: 10
               periodSeconds: 10
             }
