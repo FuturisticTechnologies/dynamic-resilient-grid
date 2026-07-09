@@ -65,11 +65,11 @@ app.add_middleware(
 
 
 # Only traffic that came through Azure Front Door may reach the API (DRG-203).
-# Front Door stamps every request it forwards with its id in X-Azure-FDID. Health
-# probes run inside the Container Apps environment and CORS preflights carry no
-# data, so both are let through.
+# Front Door stamps every request it forwards with its id in X-Azure-FDID. The health
+# and readiness probes run inside the Container Apps environment, and CORS preflights
+# carry no data, so those are let through.
 FRONT_DOOR_ID = os.getenv("DRG_FRONT_DOOR_ID", "").strip()
-_FRONT_DOOR_EXEMPT_PATHS = {"/health"}
+_FRONT_DOOR_EXEMPT_PATHS = {"/health", "/ready"}
 
 
 @app.middleware("http")
