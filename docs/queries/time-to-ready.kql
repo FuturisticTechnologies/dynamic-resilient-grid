@@ -1,0 +1,9 @@
+// API time-to-ready after each start (DRG-207). The API logs "API ready after <n>s"
+// once every artifact has loaded. Use the trend to spot a slow artifact share or a
+// model that is growing.
+ContainerAppConsoleLogs_CL
+| where TimeGenerated > ago(14d)
+| where Log_s has "API ready after"
+| extend TimeToReadyS = todouble(extract(@"API ready after ([0-9.]+)s", 1, Log_s))
+| project TimeGenerated, ContainerAppName_s, TimeToReadyS
+| order by TimeGenerated desc
