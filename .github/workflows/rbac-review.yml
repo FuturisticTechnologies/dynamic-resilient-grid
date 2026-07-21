@@ -1,0 +1,55 @@
+name: Access review
+
+# Quarterly review of who can see DRG logs and monitoring (DRG-208). It fails when a
+# person holds a role directly instead of through a group, and it saves the current
+# membership of the Ops, ML and Viewers groups for the reviewer to sign off.
+
+on:
+  schedule:
+    - cron: '0 9 1 1,4,7,10 *'   # 09:00 UTC on the first day of each quarter
+  workflow_dispatch:
+
+permissions:
+  id-token: write            # OIDC federated credential, no stored secrets
+  contents: read
+
+env:
+  AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'rg-drg-dev' }}
+
+jobs:
+  review:
+    name: Direct assignments and group membership
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Fail on direct user assignments
+        run: bash scripts/check_direct_assignments.sh "$AZURE_RESOURCE_GROUP"
+
+      - name: Save group membership for the review
+        env:
+          OPS_GROUP_ID: ${{ vars.DRG_OPS_GROUP_ID }}
+          ML_GROUP_ID: ${{ vars.DRG_ML_GROUP_ID }}
+          VIEWERS_GROUP_ID: ${{ vars.DRG_VIEWERS_GROUP_ID }}
+        run: |
+          mkdir -p review
+          for pair in ops:OPS_GROUP_ID ml:ML_GROUP_ID viewers:VIEWERS_GROUP_ID; do
+            name="${pair%%:*}"; var="${pair#*:}"; id="${!var}"
+            [[ -z "$id" ]] && continue
+            az ad group member list --group "$id" --query "[].userPrincipalName" -o tsv \
+              > "review/$name-members.txt"
+          done
+
+      - name: Upload the review
+        uses: actions/upload-artifact@v4
+        with:
+          name: access-review
+          path: review/
+          retention-days: 400
