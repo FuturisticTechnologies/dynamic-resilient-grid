@@ -77,6 +77,15 @@ param pipelineCron string = '0 2 * * *'
 @description('GitHub repository (owner/name) allowed to sign in to the workload identity via OIDC.')
 param githubRepository string = 'FuturisticTechnologies/dynamic-resilient-grid'
 
+@description('Entra group object id for operators (log queries). Empty skips the assignment (DRG-208).')
+param opsGroupId string = ''
+
+@description('Entra group object id for ML engineers (log queries). Empty skips the assignment (DRG-208).')
+param mlGroupId string = ''
+
+@description('Entra group object id for viewers (workbooks only). Empty skips the assignment (DRG-208).')
+param viewersGroupId string = ''
+
 @description('Tags applied to every resource.')
 param tags object = {
   project: 'dynamic-resilient-grid'
@@ -115,6 +124,22 @@ module frontDoor 'modules/frontdoor.bicep' = {
     wafPolicyName: take('waf${replace(namePrefix, '-', '')}${environmentName}', 80)
     workspaceId: monitoring.outputs.workspaceId
   }
+}
+
+// ---------------------------------------------------------------------------
+// access to logs and monitoring: Entra groups only (DRG-208)
+// ---------------------------------------------------------------------------
+module access 'modules/access.bicep' = {
+  name: 'monitoring-access'
+  params: {
+    workspaceName: 'log-${baseName}'
+    opsGroupId: opsGroupId
+    mlGroupId: mlGroupId
+    viewersGroupId: viewersGroupId
+  }
+  dependsOn: [
+    monitoring
+  ]
 }
 
 // ---------------------------------------------------------------------------
