@@ -7,7 +7,7 @@ set -uo pipefail
 
 RG=${1:?usage: check_direct_assignments.sh <resource-group>}
 
-direct=$(az role assignment list --resource-group "$RG" --all \
+direct=$(az role assignment list --resource-group "$RG" \
            --query "[?principalType=='User'].{role:roleDefinitionName, user:principalName, scope:scope}" \
            -o tsv)
 
