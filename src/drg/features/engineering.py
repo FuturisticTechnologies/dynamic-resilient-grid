@@ -231,6 +231,7 @@ def feature_columns(df: pd.DataFrame) -> list[str]:
         "demand_observed_kwh",
         "demand_per_household_kwh",
         "n_households",
+        "n_households_reporting",
         "household_coverage",
         "is_imputed",
     }
