@@ -1,0 +1,55 @@
+# Acceptance bands for the synthetic smart-meter generator (DRG-24).
+#
+# Each band is inclusive. `required: false` targets are reported but do not
+# block a calibration pass. The sources are approximate public benchmarks;
+# they should be re-checked against the licensed Low Carbon London extract
+# when that data is available (it is not redistributed with this repository).
+targets:
+  annual_kwh_per_household:
+    lower: 2400
+    upper: 3800
+    source: "Approximate UK domestic electricity benchmark (Ofgem typical ~2,700 kWh/yr; LCL households run a little higher)"
+    description: "Mean metered consumption per household per year"
+
+  winter_to_summer_ratio:
+    lower: 1.10
+    upper: 1.60
+    source: "Approximate UK domestic seasonality (winter evening and heating load over summer)"
+    description: "Mean demand per household, December-February over June-August"
+
+  temperature_sensitivity_kwh_per_hdd:
+    lower: 0.05
+    upper: 0.60
+    source: "Approximate electric heating response for mixed-heating UK homes"
+    description: "Daily kWh per household per heating degree-day (base 15.5 C)"
+
+  dst_evening_step:
+    lower: 0.03
+    upper: 0.50
+    source: "Daylight-driven lighting: evening demand rises when clocks go back"
+    description: "Relative rise in 16:00-18:00 demand, week after vs week before the autumn clock change"
+
+  weekday_morning_peak_ratio:
+    lower: 1.15
+    upper: 1.80
+    source: "UK domestic double-peak daily profile"
+    description: "Weekday morning peak (06:00-10:00) over the midday trough (10:00-15:00)"
+
+  weekday_evening_peak_ratio:
+    lower: 1.50
+    upper: 3.00
+    source: "UK domestic double-peak daily profile"
+    description: "Weekday evening peak (15:00-22:00) over the midday trough (10:00-15:00)"
+
+  implied_household_cv:
+    lower: 0.35
+    upper: 0.65
+    source: "Model design target: independent household variability"
+    description: "Per-household half-hourly variability implied by the aggregate noise"
+
+  diversity_scaling_slope:
+    lower: -0.60
+    upper: -0.38
+    required: false
+    source: "Independent households: aggregate CV falls as 1/sqrt(N), so slope -0.5"
+    description: "d log(aggregate CV) / d log(households), fitted over neighbourhood sizes 30-480"
