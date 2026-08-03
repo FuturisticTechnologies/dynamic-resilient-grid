@@ -12,7 +12,43 @@ import pandas as pd
 import pytest
 
 from drg.config import load_config
+from drg.data.calibration import compute_calibration_statistics
 from drg.data.synthetic import generate_synthetic_neighbourhoods
+
+
+@pytest.fixture(scope="session")
+def synthetic_default() -> pd.DataFrame:
+    """The calibrated default dataset: four neighbourhoods, two years."""
+    return generate_synthetic_neighbourhoods()
+
+
+@pytest.fixture(scope="session")
+def default_stats(synthetic_default) -> dict[str, float]:
+    return compute_calibration_statistics(synthetic_default)
+
+
+@pytest.fixture(scope="session")
+def synthetic_df() -> pd.DataFrame:
+    """One quarter in the contract layout; read-only in tests."""
+    return generate_synthetic_neighbourhoods(
+        start="2013-01-01",
+        end="2013-04-01",
+        n_neighbourhoods=2,
+        households_per_neighbourhood=60,
+        seed=11,
+    )
+
+
+@pytest.fixture
+def small_df() -> pd.DataFrame:
+    """Two weeks in March (no clock change) that tests may mutate."""
+    return generate_synthetic_neighbourhoods(
+        start="2013-03-01",
+        end="2013-03-15",
+        n_neighbourhoods=2,
+        households_per_neighbourhood=40,
+        seed=3,
+    )
 
 
 @pytest.fixture(scope="session")
