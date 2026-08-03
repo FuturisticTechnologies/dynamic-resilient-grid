@@ -38,7 +38,6 @@ on:
 
 permissions:
   contents: read                 # least privilege; id-token is granted per job below
-  contents: read
 
 env:
   AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'rg-drg-dev' }}
