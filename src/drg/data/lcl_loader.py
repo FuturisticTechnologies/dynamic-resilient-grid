@@ -28,6 +28,7 @@ from drg.data.aggregation import (
     combine_partial_aggregates,
     finalise_neighbourhood_demand,
     registered_counts,
+    to_contract_layout,
 )
 from drg.data.synthetic import generate_synthetic_neighbourhoods
 from drg.utils.io import write_table
@@ -420,6 +421,7 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
             seed=cfg.seed,
             temperature=_observed_temperature(cfg, index),
             min_household_coverage=float(cfg.data.get("min_household_coverage", 0.5)),
+            layout="reporting",  # the cleaning stage works on the DRG-29 aggregation layout
         )
         source = "synthetic"
 
@@ -431,6 +433,7 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
             on=["timestamp", "neighbourhood_id"],
             how="left",
         )
+    cleaned = to_contract_layout(cleaned)
     cleaned["source"] = source
     write_table(cleaned, target)
     write_quality_report(quality, QualityRules.from_config(cfg), cfg.paths.report_dir / "data_quality.json")
