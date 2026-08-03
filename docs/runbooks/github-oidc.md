@@ -34,3 +34,22 @@ They are identifiers, not secrets, so they live in variables rather than secrets
    subject to `main.bicep` and redeploy the template.
 3. Confirm the identity holds only the roles in `main.bicep`: AcrPull,
    Storage Blob and File Data Contributor, and Key Vault Secrets User.
+
+## Who can get a token (DRG-209)
+
+Each environment has its own identity, and each identity federates only the GitHub
+subjects listed below:
+
+| Environment | Subjects |
+|---|---|
+| dev, test | `environment:<env>` and `ref:refs/heads/main` |
+| prod | `environment:prod` only |
+
+Prod has no branch subject. A job on `main` that does not declare `environment: prod`
+therefore cannot get a prod token, and the environment's approval rules apply to every
+prod token. Pull requests from forks never receive secrets or OIDC tokens: the jobs that
+sign in to Azure either run on `push`/`workflow_dispatch` or check
+`github.event.pull_request.head.repo.full_name == github.repository` first.
+
+Workflows must keep `permissions: contents: read` at the top, and grant `id-token: write`
+only to the jobs that sign in to Azure.

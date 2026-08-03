@@ -153,14 +153,16 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
 
 // CI/CD sign-in: GitHub jobs federate as this identity (no secrets). Jobs that
 // run without an environment (training, promotion gate) use the branch subject.
+// Prod has no branch subject: only jobs that declare environment: prod can get a
+// prod token, so a branch job can never reach production (DRG-209).
 module githubOidc 'modules/federated.bicep' = {
   name: 'github-oidc'
   params: {
     identityName: identity.name
-    subjects: [
-      'repo:${githubRepository}:environment:${environmentName}'
-      'repo:${githubRepository}:ref:refs/heads/main'
-    ]
+    subjects: concat(
+      [ 'repo:${githubRepository}:environment:${environmentName}' ],
+      environmentName == 'prod' ? [] : [ 'repo:${githubRepository}:ref:refs/heads/main' ]
+    )
   }
 }
 
