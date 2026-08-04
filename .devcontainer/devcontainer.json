@@ -1,0 +1,14 @@
+{
+  "name": "DRG development",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bullseye",
+  "remoteUser": "vscode",
+  "hostRequirements": {
+    "cpus": 4,
+    "memory": "8gb"
+  },
+  "containerEnv": {
+    "MPLBACKEND": "Agg",
+    "DRG_LOG_LEVEL": "INFO"
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh"
+}
