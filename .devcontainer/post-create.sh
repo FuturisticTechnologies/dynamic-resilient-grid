@@ -8,3 +8,10 @@ cd "$(dirname "$0")/.."
 python -m pip install --upgrade pip
 pip install -r requirements.txt -r requirements-dev.txt
 pip install --no-deps -e .
+
+# never work with licensed smart-meter data in a dev container: the same check
+# runs in CI and fails the build (DRG-168)
+python scripts/check_licensed_data.py --all
+
+# synthetic data, no network: the calibrated fallback runs when no LCL extract is present
+python -m drg.cli ingest --offline
