@@ -15,3 +15,8 @@ python scripts/check_licensed_data.py --all
 
 # synthetic data, no network: the calibrated fallback runs when no LCL extract is present
 python -m drg.cli ingest --offline
+
+# the first test run proves the environment works; a new user sees it pass
+# before writing any code
+MPLBACKEND=Agg python -m pytest tests -q
+echo "DRG dev container ready: run 'pytest tests -q' to repeat the test run."
