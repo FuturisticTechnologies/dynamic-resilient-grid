@@ -58,6 +58,10 @@ it is a scenario-based resilience assessment tool for electrification planning.
 
 ## Quick start
 
+The quickest route is the dev container: open the repo in VS Code or Codespaces and it
+builds the synthetic data and runs the tests on first start. See
+`docs/runbooks/dev-container.md`. The manual steps are below.
+
 Requires Python 3.10–3.12.
 
 ```bash
