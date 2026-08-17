@@ -195,15 +195,24 @@ def run_all_cmd(
 
     from drg.publish import run_lock
 
-    with run_lock(load_config(config).paths.report_dir):
-        report = run_all(
-            config,
-            force=force,
-            skip_explain=not explain_stage,
-            skip_lstm=not lstm,
-            allow_network=not offline,
-            resume=resume,
-        )
+    from drg.status import STATUS_FILE, write_status
+
+    status_path = load_config(config).paths.report_dir / STATUS_FILE
+    write_status(status_path, "refreshing", "Nightly refresh running")
+    try:
+        with run_lock(load_config(config).paths.report_dir):
+            report = run_all(
+                config,
+                force=force,
+                skip_explain=not explain_stage,
+                skip_lstm=not lstm,
+                allow_network=not offline,
+                resume=resume,
+            )
+    except Exception as exc:
+        write_status(status_path, "failed", f"Refresh failed ({type(exc).__name__}); showing the last good data")
+        raise
+    write_status(status_path, "ok", "Data refreshed")
     console.print(f"[green]pipeline complete in {report['duration_s']:.1f}s[/]")
     console.print(f"report -> {load_config(config).paths.report_dir / 'run_report.json'}")
 
