@@ -34,3 +34,34 @@ puts it and is handled under `licensed-data.md`.
 2. Handover: transfer the items in *Handover* below, then the new owner confirms each one.
 3. Decommission: rehearse on dev first, then run on the target environment, in the order
    in *Decommission*.
+
+## Handover
+
+The new owner receives each item below. The previous owner keeps access until the new
+owner has confirmed all of them in writing.
+
+### Ownership
+
+- GitHub: the repository admin role and the `CODEOWNERS` entries (`.github/CODEOWNERS`)
+  move to the new owner. Branch protection (`docs/runbooks/branch-protection.md`) stays on.
+- Azure: the resource group's owner role moves to the new owner's Entra group, not a person.
+- Cost: the budget alert contacts (`alertEmail` in `infra/azure/parameters/dev.json`) change
+  to the new owner before the old contacts are removed.
+
+### Access and credentials
+
+- Entra groups Ops, ML and Viewers (`access-control.md`): replace the members with the new
+  owner's team. Nobody is assigned a role directly.
+- OIDC: no client secrets exist, so nothing needs rotating. Confirm the federated
+  credentials (`github-oidc.md`) point at the new owner's repository.
+- Key Vault: the OpenWeatherMap key is copied to the new owner's vault or re-issued by them.
+  The old value is revoked afterwards.
+- Storage keys: rotate them once the old owner has left (`storage-key-rotation.md`).
+
+### Runbooks and on-call
+
+- Walk through `docs/runbooks/` with the new owner, one runbook at a time, and record each
+  one as read.
+- Move the incident contacts in `docs/incident/contacts.md` to the new owner, including the
+  DPO escalation path.
+- Confirm that alerts reach the new owner: send a test notification from the action group.
