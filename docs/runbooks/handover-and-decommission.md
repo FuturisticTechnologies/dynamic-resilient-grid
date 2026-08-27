@@ -65,3 +65,20 @@ owner has confirmed all of them in writing.
 - Move the incident contacts in `docs/incident/contacts.md` to the new owner, including the
   DPO escalation path.
 - Confirm that alerts reach the new owner: send a test notification from the action group.
+
+## Handover checklist
+
+The new owner signs each line. An item that is not done blocks the handover.
+
+| # | Item | Done by | Confirmed by (new owner) | Date |
+|---|---|---|---|---|
+| 1 | GitHub admin and CODEOWNERS moved | | | |
+| 2 | Resource group owner is the new owner's Entra group | | | |
+| 3 | Budget and alert contacts changed | | | |
+| 4 | Ops, ML and Viewers groups hold the new owner's team only | | | |
+| 5 | No direct user role assignments (`scripts/check_direct_assignments.sh`) | | | |
+| 6 | OpenWeatherMap key re-issued or copied, old value revoked | | | |
+| 7 | Storage keys rotated | | | |
+| 8 | Runbooks walked through and read | | | |
+| 9 | Incident contacts and DPO path moved | | | |
+| 10 | Test alert received by the new owner | | | |
