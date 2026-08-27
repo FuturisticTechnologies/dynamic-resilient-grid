@@ -82,3 +82,46 @@ The new owner signs each line. An item that is not done blocks the handover.
 | 8 | Runbooks walked through and read | | | |
 | 9 | Incident contacts and DPO path moved | | | |
 | 10 | Test alert received by the new owner | | | |
+
+## Decommission
+
+Decommission removes the platform for good. It runs in this order, and each stage ends
+with a check that the previous stage is complete.
+
+1. **Freeze.** Stop the nightly job and the scale schedule (`nonprod-scale.yml`), disable
+   the availability tests, and announce the end date to the users of the dashboard.
+2. **Archive the reports.** See *Archive* below.
+3. **Handle licensed-derived data.** See *Licensed-derived data* below. The DPO signs off
+   before anything is deleted.
+4. **Remove identities.** Delete the Entra group memberships, the federated credentials and
+   the managed identity (`github-oidc.md`). Revoke the OpenWeatherMap key.
+5. **Delete the resources.** Delete the resource group and check it is gone. The deletion
+   order and the guard are in `scripts/decommission.py`.
+6. **Close.** Record the completion, with the date and the sign-offs, in the handover record.
+
+Decommission on production happens only after the same steps have been rehearsed on dev
+and the rehearsal record is signed.
+
+### Archive
+
+- Copy `artifacts/reports/` (run reports, metrics, the sensitivity grid and the SHAP
+  summary) to a read-only archive container in the storage account, with a retention
+  period the sponsor sets.
+- Copy the project documentation set (`docs/`) and the exported backlog (`BACKLOG.md`,
+  `WORKLOG.csv`) to the same archive.
+- Record the archive location and its checksum in the handover record. Check the archive
+  opens before step 4.
+
+### Licensed-derived data
+
+The DPO decides, in writing, which of these applies to each dataset. The default is the
+strictest option.
+
+| Dataset | Default | Notes |
+|---|---|---|
+| Licensed Low Carbon London extract | Not copied or stored by this platform; it stays where the licence puts it | `licensed-data.md` |
+| Aggregates written from the licensed extract (`neighbourhood_demand`, reports) | Delete from the platform | the licence may require deletion on end of use |
+| Synthetic data and models | Archive, then delete | nothing licensed inside |
+
+The DPO records the decision and the date. A dataset with no decision is not deleted and
+not archived until one is recorded.
