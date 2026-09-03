@@ -40,7 +40,7 @@ def plan(env: str) -> list[Step]:
     rg = resource_group(env)
     return [
         Step("freeze: stop the nightly job", f"az containerapp job stop -g {rg} -n cj-drg-{env}-pipeline"),
-        Step("identities: list direct user roles", f"bash scripts/check_direct_assignments.sh {rg}"),
+        Step("identities: no direct user roles left", f"bash scripts/check_direct_assignments.sh {rg}"),
         Step("delete the resource group", f"az group delete -n {rg} --yes --no-wait"),
         Step("confirm the group is gone", f"az group wait -n {rg} --deleted"),
     ]
