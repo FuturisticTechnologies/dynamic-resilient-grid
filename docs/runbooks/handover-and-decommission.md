@@ -45,8 +45,9 @@ owner has confirmed all of them in writing.
 - GitHub: the repository admin role and the `CODEOWNERS` entries (`.github/CODEOWNERS`)
   move to the new owner. Branch protection (`docs/runbooks/branch-protection.md`) stays on.
 - Azure: the resource group's owner role moves to the new owner's Entra group, not a person.
-- Cost: the budget alert contacts (`alertEmail` in `infra/azure/parameters/dev.json`) change
-  to the new owner before the old contacts are removed.
+- Cost and alerts: the `DRG_ALERT_EMAIL` repository variable (the `alertEmail` parameter, which
+  drives the budget and the job alerts) changes to the new owner before the old address is
+  removed.
 
 ### Access and credentials
 
