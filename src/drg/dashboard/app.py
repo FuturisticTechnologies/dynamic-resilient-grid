@@ -53,6 +53,7 @@ from drg.dashboard.theme import (  # noqa: E402
     base_layout,
     severity_badge,
 )
+from drg.data.context_panel import SnapshotCache, build_panel  # noqa: E402
 from drg.data.external_apis import fetch_context_snapshot  # noqa: E402
 from drg.simulation.electrification import (  # noqa: E402
     EVConfig,
@@ -132,16 +133,24 @@ def load_report(name: str):
     return pd.read_parquet(path)
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_resource(show_spinner=False)
+def _context_cache(ttl_seconds: float) -> SnapshotCache:
+    return SnapshotCache(ttl_seconds)
+
+
 def live_context() -> dict:
+    """Live snapshot, refetched on the configured interval; last good one kept on failure (DRG-154)."""
     cfg = get_cfg()
-    return fetch_context_snapshot(
-        float(cfg.external["latitude"]),
-        float(cfg.external["longitude"]),
-        api_key=cfg.openweather_key,
-        carbon_base_url=cfg.carbon_base_url,
-        region_id=int(cfg.external.get("region_id", 13)),
-        cache_dir=cfg.paths.external_dir,
+    cache = _context_cache(float(cfg.external.get("context_cache_minutes", 15)) * 60.0)
+    return cache.get(
+        lambda: fetch_context_snapshot(
+            float(cfg.external["latitude"]),
+            float(cfg.external["longitude"]),
+            api_key=cfg.openweather_key,
+            carbon_base_url=cfg.carbon_base_url,
+            region_id=int(cfg.external.get("region_id", 13)),
+            cache_dir=cfg.paths.external_dir,
+        )
     )
 
 
@@ -187,20 +196,11 @@ window_days = st.sidebar.slider("Scenario window (days)", 30, 365, 120, 15)
 st.sidebar.divider()
 
 ctx = live_context()
-weather, carbon = ctx.get("weather", {}), ctx.get("carbon_intensity", {})
 st.sidebar.subheader("Live context")
-temp = weather.get("temperature_c")
-st.sidebar.metric(
-    "Temperature",
-    f"{temp:.1f} °C" if temp is not None else "n/a",
-    help=f"source: {weather.get('source', 'n/a')}",
-)
-ci = carbon.get("regional_forecast_gco2_kwh") or carbon.get("national_forecast_gco2_kwh")
-st.sidebar.metric(
-    "Carbon intensity",
-    f"{ci:.0f} gCO₂/kWh" if ci else "n/a",
-    help=f"{carbon.get('region', 'GB')} · source: {carbon.get('source', 'n/a')}",
-)
+for feed in build_panel(ctx, stale_after_minutes=float(cfg.external.get("stale_after_minutes", 60))):
+    shown = "n/a" if feed.value is None else f"{feed.value:,.1f} {feed.unit}"
+    st.sidebar.metric(feed.name, shown, feed.badge, delta_color="off")
+    st.sidebar.caption(feed.label)
 st.sidebar.caption("Sources: Open-Meteo / OpenWeatherMap · National Grid ESO Carbon Intensity API")
 
 
