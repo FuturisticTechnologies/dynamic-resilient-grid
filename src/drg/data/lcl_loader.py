@@ -30,6 +30,7 @@ from drg.data.aggregation import (
     registered_counts,
     to_contract_layout,
 )
+from drg.data.quality_summary import summarise_coverage
 from drg.data.synthetic import generate_synthetic_neighbourhoods
 from drg.utils.io import write_table
 from drg.utils.logging_utils import get_logger
@@ -360,6 +361,20 @@ def write_quality_report(quality: pd.DataFrame, rules: QualityRules, path: Path)
     return payload
 
 
+def write_coverage_report(
+    coverage: pd.DataFrame, cleaned: pd.DataFrame, source: str, path: Path
+) -> dict[str, object]:
+    """Day-group coverage per neighbourhood, stamped with the date of the data (DRG-158)."""
+    payload: dict[str, object] = {
+        "source": source,
+        "data_date": str(pd.to_datetime(cleaned["timestamp"]).max()),
+        "neighbourhoods": coverage.to_dict(orient="records"),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    return payload
+
+
 def read_quality_report(path: Path) -> dict[str, object] | None:
     """The last written data-quality report, or None when none exists yet."""
     if not path.exists():
@@ -425,6 +440,10 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
         )
         source = "synthetic"
 
+    # coverage is measured on the raw series, before gap repair hides the gaps (DRG-158)
+    coverage = summarise_coverage(
+        raw, value_col="demand_kwh", max_short_gap_periods=QualityRules.from_config(cfg).max_gap_periods
+    )
     keep_temp = "temperature_c" in raw.columns
     cleaned, quality = clean_demand_with_report(raw[[c for c in raw.columns if c != "temperature_c"]], cfg)
     if keep_temp:
@@ -437,5 +456,6 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
     cleaned["source"] = source
     write_table(cleaned, target)
     write_quality_report(quality, QualityRules.from_config(cfg), cfg.paths.report_dir / "data_quality.json")
+    write_coverage_report(coverage, cleaned, source, cfg.paths.report_dir / "data_coverage.json")
     log.info("wrote %s (%s rows, source=%s)", target, f"{len(cleaned):,}", source)
     return cleaned
