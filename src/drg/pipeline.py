@@ -472,6 +472,7 @@ def run_all(
             "model_path": str(training.model_path) if training.model_path else None,
         },
         "data_quality": read_quality_report(cfg.paths.report_dir / "data_quality.json"),
+        "data_coverage": read_quality_report(cfg.paths.report_dir / "data_coverage.json"),
         "stress": {
             "n_events": int(len(stress.events)),
             "summary": stress.summary.to_dict(orient="records"),
