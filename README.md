@@ -132,6 +132,11 @@ demand of **1.20 kW per EV** and **1.30 kW per heat pump**, and **5.3 kWh per ca
 (≈1,900 kWh/year, consistent with average UK car mileage). These are printed in every scenario
 summary so the numbers can be audited rather than taken on trust.
 
+The scenario table above regenerates from every `run-all`: the five named scenarios
+(`electrification.scenarios.names` in `configs/config.yaml`) are written to
+`artifacts/reports/scenario_sweep.parquet` and to the `electrification.scenario_sweep` block of
+`run_report.json`, one summary line per scenario with its ADMD.
+
 **Top SHAP drivers** — globally and, separately, during stress periods:
 
 | Rank | All periods | Stress periods only |
