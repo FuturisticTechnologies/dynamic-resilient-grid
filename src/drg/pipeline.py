@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from drg.analysis.eda import run_eda
+from drg.analysis.scenarios import define_scenarios, run_scenario_sweep, sweep_report
 from drg.analysis.sensitivity import (
     adoption_dominance,
     assumption_sweep,
@@ -257,6 +258,27 @@ def stage_scenarios(
     write_table(curves, cfg.paths.report_dir / "elasticity_curves.parquet")
 
     headline = summarise_amplification(grid)
+
+    # five named scenarios from base to high adoption, one row each (DRG-81)
+    ladder = define_scenarios(
+        list(ecfg["ev"]["adoption_levels"]),
+        list(ecfg["heat_pump"]["adoption_levels"]),
+        names=(ecfg.get("scenarios") or {}).get("names"),
+    )
+    sweep = run_scenario_sweep(
+        window,
+        thresholds,
+        ladder,
+        ev_config=ev_cfg,
+        hp_config=hp_cfg,
+        min_event_periods=int(cfg.stress.get("min_event_periods", 2)),
+        seed=cfg.seed,
+        runs=1,
+    )
+    write_table(sweep, cfg.paths.report_dir / "scenario_sweep.parquet")
+    headline["scenario_sweep"] = sweep_report(sweep)
+    for line in headline["scenario_sweep"]["summaries"]:
+        log.info("scenario %s", line)
 
     # one-at-a-time assumption sweep: which assumptions the conclusions depend on
     scfg = ecfg.get("sensitivity", {}) or {}
