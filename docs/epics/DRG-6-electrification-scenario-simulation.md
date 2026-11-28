@@ -28,3 +28,9 @@ planning practice rather than taken on trust.
 | [DRG-80](https://futuristic.atlassian.net/browse/DRG-80) | Diversity lost - combined peak came out additive | Done | divya.maram |
 | [DRG-81](https://futuristic.atlassian.net/browse/DRG-81) | Scenario sweep and peak amplification metrics | Done | divya.maram |
 | [DRG-84](https://futuristic.atlassian.net/browse/DRG-84) | Scenario reporting artefacts | Done | divya.maram |
+
+## Delivery status
+
+- Status: 7 of 7 child tickets Done.
+- Contributors: divya.maram.
+- Source of truth for this summary: `project-management/drg_jira_issues.csv` (Jira export). Re-run the export if the ticket list changes.
