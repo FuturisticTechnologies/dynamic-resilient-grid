@@ -7,11 +7,18 @@ scenario against the *fixed historical* thresholds, and quantifies:
 * stress frequency escalation (percentage points and multiple);
 * stress duration escalation (mean and maximum event length);
 * adoption elasticity - the marginal peak increase per 10 pp of adoption;
-* the seasonal split, which isolates the winter heat-pump contribution.
+* the seasonal split, which isolates the winter heat-pump contribution;
+* household diversity - how far the combined EV + heat-pump peak sits below
+  the sum of the single-technology peaks of the *same* draws (DRG-80).
+* a one-at-a-time assumption sweep - each modelling assumption moved to the
+  low and high end of a plausible range around a reference scenario, so the
+  assumptions can be ranked by how much they move stress frequency and
+  duration.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from itertools import product
 from typing import Any
 
@@ -72,6 +79,7 @@ def run_sensitivity_grid(
     seed: int = 42,
     runs: int = 1,
     keep_frames: bool = False,
+    check_diversity: bool = True,
 ) -> tuple[pd.DataFrame, dict[tuple[float, float], pd.DataFrame]]:
     """Evaluate every (EV, heat pump) adoption combination.
 
@@ -92,6 +100,7 @@ def run_sensitivity_grid(
             hp_config=hp_config,
             seed=seed,
             runs=runs,
+            check_diversity=check_diversity,
         )
         metrics = {**result.summary, **_scenario_metrics(result.frame, thresholds, min_event_periods)}
         metrics["scenario"] = f"EV{int(ev * 100)}_HP{int(hp * 100)}"
@@ -109,6 +118,11 @@ def run_sensitivity_grid(
         grid["stress_frequency_delta_pp"] = grid["stress_frequency_pct"] - base_case["stress_frequency_pct"]
         grid["stress_escalation_x"] = grid["stress_frequency_pct"] / ref_freq
         grid["peak_amplification_pct"] = 100.0 * (grid["electrified_peak_kwh"] / ref_peak - 1.0)
+        # matched single-technology peaks were computed against each row's own
+        # base peak, which is the base case's: keep the comparison consistent
+        if "additive_peak_amplification_pct" in grid:
+            additive = grid["additive_peak_amplification_pct"]
+            grid["diversity_gain_pp"] = additive - grid["peak_amplification_pct"]
         grid["event_duration_growth_x"] = grid["mean_event_hours"] / (base_case["mean_event_hours"] or np.nan)
     grid["total_adoption"] = grid["ev_adoption"] + grid["hp_adoption"]
     log.info("sensitivity grid complete: %s scenarios", len(grid))
@@ -157,9 +171,211 @@ def summarise_amplification(grid: pd.DataFrame) -> dict[str, Any]:
         "worst_case_mean_event_hours": float(worst["mean_event_hours"]),
         "ev_only_max_amplification_pct": float(ev_only["peak_amplification_pct"].max()),
         "hp_only_max_amplification_pct": float(hp_only["peak_amplification_pct"].max()),
+        # combined minus additive for the worst case, using the EV-only and
+        # heat-pump-only peaks of the same draws (negative = diversity benefit)
         "combined_vs_additive_pp": float(
-            worst["peak_amplification_pct"]
+            worst["peak_amplification_pct"] - worst["additive_peak_amplification_pct"]
+            if "additive_peak_amplification_pct" in worst
+            else worst["peak_amplification_pct"]
             - (ev_only["peak_amplification_pct"].max() + hp_only["peak_amplification_pct"].max())
         ),
+        "worst_case_additive_peak_amplification_pct": float(
+            worst.get("additive_peak_amplification_pct", np.nan)
+        ),
+        "worst_case_diversity_gain_pp": float(worst.get("diversity_gain_pp", np.nan)),
         "n_scenarios": int(len(grid)),
+    }
+
+
+# ===========================================================================
+# one-at-a-time assumption sweep
+# ===========================================================================
+#: Plausible low / high values for each assumption, used when the config does
+#: not override them. Adoption rates are scenario inputs; the rest are
+#: equipment and behaviour parameters of the simulation.
+DEFAULT_ASSUMPTION_RANGES: dict[str, tuple[float, float]] = {
+    "ev_adoption": (0.2, 0.6),
+    "hp_adoption": (0.15, 0.5),
+    "ev.charger_kw": (3.6, 11.0),
+    "ev.weekday_charge_probability": (0.2, 0.45),
+    "ev.diversity_factor": (0.7, 1.0),
+    "heat_pump.kw_per_degree": (0.065, 0.105),
+    "heat_pump.rated_kw": (2.0, 3.5),
+    "heat_pump.diversity_factor": (0.55, 0.85),
+}
+
+ASSUMPTION_LABELS: dict[str, str] = {
+    "ev_adoption": "EV adoption rate",
+    "hp_adoption": "Heat-pump adoption rate",
+    "ev.charger_kw": "EV charger rating (kW)",
+    "ev.weekday_charge_probability": "EV weekday plug-in probability",
+    "ev.weekend_charge_probability": "EV weekend plug-in probability",
+    "ev.diversity_factor": "EV diversity factor",
+    "ev.window_start_hour": "EV plug-in window start (h)",
+    "heat_pump.kw_per_degree": "Heat-pump kW per heating degree",
+    "heat_pump.rated_kw": "Heat-pump rating (kW)",
+    "heat_pump.base_temperature_c": "Heating base temperature (°C)",
+    "heat_pump.diversity_factor": "Heat-pump diversity factor",
+}
+
+ADOPTION_ASSUMPTIONS = frozenset({"ev_adoption", "hp_adoption"})
+
+
+def _with_assumption(
+    name: str,
+    value: float,
+    ev_adoption: float,
+    hp_adoption: float,
+    ev_config: EVConfig,
+    hp_config: HeatPumpConfig,
+) -> tuple[float, float, EVConfig, HeatPumpConfig]:
+    """Return the scenario inputs with one assumption moved to ``value``."""
+    if name == "ev_adoption":
+        return float(value), hp_adoption, ev_config, hp_config
+    if name == "hp_adoption":
+        return ev_adoption, float(value), ev_config, hp_config
+    group, _, field_name = name.partition(".")
+    if group == "ev" and field_name in EVConfig.__dataclass_fields__:  # type: ignore[attr-defined]
+        return ev_adoption, hp_adoption, replace(ev_config, **{field_name: float(value)}), hp_config
+    if group == "heat_pump" and field_name in HeatPumpConfig.__dataclass_fields__:  # type: ignore[attr-defined]
+        return ev_adoption, hp_adoption, ev_config, replace(hp_config, **{field_name: float(value)})
+    raise ValueError(f"unknown sensitivity assumption: {name!r}")
+
+
+def _reference_value(
+    name: str, ev_adoption: float, hp_adoption: float, ev_config: EVConfig, hp_config: HeatPumpConfig
+) -> float:
+    if name == "ev_adoption":
+        return float(ev_adoption)
+    if name == "hp_adoption":
+        return float(hp_adoption)
+    group, _, field_name = name.partition(".")
+    return float(getattr(ev_config if group == "ev" else hp_config, field_name))
+
+
+def assumption_sweep(
+    base: pd.DataFrame,
+    thresholds: dict[str, StressThresholds],
+    *,
+    reference_ev: float = 0.4,
+    reference_hp: float = 0.3,
+    ranges: dict[str, tuple[float, float]] | None = None,
+    value_col: str = "demand_kwh",
+    ev_config: EVConfig | None = None,
+    hp_config: HeatPumpConfig | None = None,
+    min_event_periods: int = 2,
+    seed: int = 42,
+    runs: int = 1,
+) -> pd.DataFrame:
+    """Move each assumption to its low and high value, one at a time.
+
+    Every run uses the same seed and the same fixed historical thresholds as
+    the reference scenario, so the only thing that differs between a row and
+    the reference is the one assumption named on it.
+
+    Returns one row per (assumption, setting) with setting in
+    ``{"low", "reference", "high"}``.
+    """
+    ev_config = ev_config or EVConfig()
+    hp_config = hp_config or HeatPumpConfig()
+    ranges = dict(ranges or DEFAULT_ASSUMPTION_RANGES)
+    for name in ranges:  # fail before any simulation runs, not halfway through
+        _with_assumption(name, 0.0, reference_ev, reference_hp, ev_config, hp_config)
+
+    def _run(ev: float, hp: float, evc: EVConfig, hpc: HeatPumpConfig) -> dict[str, Any]:
+        result = apply_scenario(
+            base,
+            ev_adoption=ev,
+            hp_adoption=hp,
+            value_col=value_col,
+            ev_config=evc,
+            hp_config=hpc,
+            seed=seed,
+            runs=runs,
+        )
+        metrics = _scenario_metrics(result.frame, thresholds, min_event_periods)
+        return {
+            "peak_amplification_pct": float(result.summary["peak_amplification_pct"]),
+            "stress_frequency_pct": metrics["stress_frequency_pct"],
+            "mean_event_hours": metrics["mean_event_hours"],
+            "stress_hours_per_week": metrics["stress_hours_per_week"],
+        }
+
+    reference = _run(reference_ev, reference_hp, ev_config, hp_config)
+    rows: list[dict[str, Any]] = []
+    for name, (low, high) in ranges.items():
+        ref_value = _reference_value(name, reference_ev, reference_hp, ev_config, hp_config)
+        meta = {
+            "assumption": name,
+            "label": ASSUMPTION_LABELS.get(name, name),
+            "kind": "adoption" if name in ADOPTION_ASSUMPTIONS else "equipment",
+        }
+        rows.append({**meta, "setting": "reference", "value": ref_value, **reference})
+        for setting, value in (("low", low), ("high", high)):
+            ev, hp, evc, hpc = _with_assumption(name, value, reference_ev, reference_hp, ev_config, hp_config)
+            rows.append({**meta, "setting": setting, "value": float(value), **_run(ev, hp, evc, hpc)})
+
+    sweep = pd.DataFrame(rows)
+    sweep["reference_ev_adoption"] = float(reference_ev)
+    sweep["reference_hp_adoption"] = float(reference_hp)
+    log.info("assumption sweep complete: %s assumptions", len(ranges))
+    return sweep
+
+
+def rank_assumptions(sweep: pd.DataFrame) -> pd.DataFrame:
+    """Rank assumptions by how far they move stress frequency.
+
+    The swing is the spread between the lowest and highest result across the
+    low / reference / high settings. Stress frequency is the ranking metric;
+    the duration swing is reported alongside it, with its own rank.
+    """
+    rows = []
+    for name, sub in sweep.groupby("assumption", sort=False):
+        ref = sub[sub["setting"] == "reference"].iloc[0]
+        rows.append(
+            {
+                "assumption": name,
+                "label": ref["label"],
+                "kind": ref["kind"],
+                "low_value": float(sub.loc[sub["setting"] == "low", "value"].iloc[0]),
+                "reference_value": float(ref["value"]),
+                "high_value": float(sub.loc[sub["setting"] == "high", "value"].iloc[0]),
+                "stress_frequency_swing_pp": float(
+                    sub["stress_frequency_pct"].max() - sub["stress_frequency_pct"].min()
+                ),
+                "mean_event_hours_swing": float(
+                    sub["mean_event_hours"].max() - sub["mean_event_hours"].min()
+                ),
+                "peak_amplification_swing_pp": float(
+                    sub["peak_amplification_pct"].max() - sub["peak_amplification_pct"].min()
+                ),
+            }
+        )
+    ranking = pd.DataFrame(rows).sort_values("stress_frequency_swing_pp", ascending=False)
+    total = ranking["stress_frequency_swing_pp"].sum()
+    ranking["share_of_total_swing_pct"] = (
+        100.0 * ranking["stress_frequency_swing_pp"] / total if total else 0.0
+    )
+    ranking["rank"] = np.arange(1, len(ranking) + 1)
+    ranking["duration_rank"] = (
+        ranking["mean_event_hours_swing"].rank(ascending=False, method="min").astype(int)
+    )
+    return ranking.reset_index(drop=True)
+
+
+def adoption_dominance(ranking: pd.DataFrame) -> dict[str, Any]:
+    """Does adoption rate move stress more than any equipment assumption?"""
+    adoption = ranking[ranking["kind"] == "adoption"]
+    equipment = ranking[ranking["kind"] != "adoption"]
+    top_adoption = float(adoption["stress_frequency_swing_pp"].max()) if len(adoption) else 0.0
+    top_equipment = float(equipment["stress_frequency_swing_pp"].max()) if len(equipment) else 0.0
+    return {
+        "adoption_dominates": bool(len(ranking) and ranking.iloc[0]["kind"] == "adoption"),
+        "top_assumption": str(ranking.iloc[0]["label"]) if len(ranking) else "",
+        "top_adoption_swing_pp": top_adoption,
+        "top_equipment_swing_pp": top_equipment,
+        "top_equipment_assumption": (str(equipment.iloc[0]["label"]) if len(equipment) else ""),
+        "adoption_share_of_total_swing_pct": float(adoption["share_of_total_swing_pct"].sum())
+        if len(adoption)
+        else 0.0,
     }
