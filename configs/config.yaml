@@ -136,6 +136,10 @@ electrification:
     diversity_factor: 0.7
     adoption_levels: [0.0, 0.15, 0.3, 0.5, 0.7]
   monte_carlo_runs: 30
+  # Named scenario ladder (DRG-81): the EV and heat-pump adoption levels
+  # above are paired in ascending order, one name per pair.
+  scenarios:
+    names: [base, low, medium, high_medium, high]
 
 streaming:
   speed_factor: 240              # 1 real second == 240 simulated seconds
