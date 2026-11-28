@@ -26,3 +26,9 @@ and the chronological split contract every model must honour.
 | [DRG-49](https://futuristic.atlassian.net/browse/DRG-49) | Feature sanity pass before modelling | Done | geetha.nallamada |
 | [DRG-51](https://futuristic.atlassian.net/browse/DRG-51) | Materialise the processed model-ready dataset | Done | divya.maram |
 | [DRG-58](https://futuristic.atlassian.net/browse/DRG-58) | Lag features computed across the train and test boundary | Done | divya.maram |
+
+## Delivery status
+
+- Status: 9 of 9 child tickets Done.
+- Contributors: divya.maram, geetha.nallamada.
+- Source of truth for this summary: `project-management/drg_jira_issues.csv` (Jira export). Re-run the export if the ticket list changes.
