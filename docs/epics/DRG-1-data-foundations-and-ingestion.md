@@ -29,3 +29,9 @@ tool and the boundary is stated so nobody expects load-flow results from it.
 | [DRG-35](https://futuristic.atlassian.net/browse/DRG-35) | Data quality checks on the meter feed | Done | divya.maram |
 | [DRG-37](https://futuristic.atlassian.net/browse/DRG-37) | Missing half-hours silently forward-filled during aggregation | Done | divya.maram |
 | [DRG-41](https://futuristic.atlassian.net/browse/DRG-41) | Weather feed from a key-free public API | Done | divya.maram |
+
+## Delivery status
+
+- Status: 9 of 9 child tickets Done.
+- Contributors: devendranath.singam, divya.maram.
+- Source of truth for this summary: `project-management/drg_jira_issues.csv` (Jira export). Re-run the export if the ticket list changes.
