@@ -251,12 +251,8 @@ def apply_scenario(
     hp_config: HeatPumpConfig | None = None,
     seed: int = 42,
     runs: int = 1,
-<<<<<<< HEAD
-    households_col: str = "n_households",
-    check_diversity: bool = True,
-=======
     households_col: str = "n_households_registered",
->>>>>>> 8511a7d3ffb5d4829516a40fd8f32a758c9d85fd
+    check_diversity: bool = True,
 ) -> ScenarioResult:
     """Add simulated EV + heat-pump load to a base demand frame.
 

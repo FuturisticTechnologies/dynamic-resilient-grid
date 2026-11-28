@@ -8,15 +8,12 @@ scenario against the *fixed historical* thresholds, and quantifies:
 * stress duration escalation (mean and maximum event length);
 * adoption elasticity - the marginal peak increase per 10 pp of adoption;
 * the seasonal split, which isolates the winter heat-pump contribution;
-<<<<<<< HEAD
 * household diversity - how far the combined EV + heat-pump peak sits below
   the sum of the single-technology peaks of the *same* draws (DRG-80).
-=======
 * a one-at-a-time assumption sweep - each modelling assumption moved to the
   low and high end of a plausible range around a reference scenario, so the
   assumptions can be ranked by how much they move stress frequency and
   duration.
->>>>>>> 8511a7d3ffb5d4829516a40fd8f32a758c9d85fd
 """
 
 from __future__ import annotations
