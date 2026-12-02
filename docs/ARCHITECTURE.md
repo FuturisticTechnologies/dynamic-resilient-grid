@@ -40,10 +40,11 @@ Households become "neighbourhoods" through a stable BLAKE2b hash of the meter id
 configured group count. The hash is stable across processes and runs (unlike Python's `hash()`,
 which is salted per process), so group membership is reproducible.
 
-Cleaning then: regularises the 30-minute grid, clips outliers with a median-absolute-deviation
-rule (robust to the very spikes it is meant to catch), interpolates gaps up to
-`max_gap_periods` **inside** the series only, and drops days with less than `min_coverage` of their
-48 periods.
+Cleaning then: regularises the 30-minute grid, excludes whole days with fewer than `min_coverage`
+of their 48 readings present (judged before any repair), flags readings more than
+`outlier_mad_threshold` x MAD from the median and sets them to missing (never clipped), and
+interpolates runs of at most `max_gap_periods` missing half-hours. Longer runs stay missing. Counts
+per neighbourhood go to `data_quality.json` (DRG-143).
 
 ### 2.2 Context APIs (`drg.data.external_apis`)
 

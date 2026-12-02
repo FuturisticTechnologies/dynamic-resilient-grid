@@ -28,7 +28,7 @@ from drg.analysis.sensitivity import (
 )
 from drg.config import Config, load_config
 from drg.data.external_apis import build_carbon_intensity_series, build_temperature_series
-from drg.data.lcl_loader import build_neighbourhood_demand
+from drg.data.lcl_loader import build_neighbourhood_demand, read_quality_report
 from drg.features.engineering import build_feature_table
 from drg.models.registry import ModelBundle, load_best
 from drg.models.train import TrainingResult, train_models
@@ -426,6 +426,7 @@ def run_all(
             "cv_mean_rmse": float(training.cv_metrics["rmse"].mean()) if len(training.cv_metrics) else None,
             "model_path": str(training.model_path) if training.model_path else None,
         },
+        "data_quality": read_quality_report(cfg.paths.report_dir / "data_quality.json"),
         "stress": {
             "n_events": int(len(stress.events)),
             "summary": stress.summary.to_dict(orient="records"),
