@@ -263,7 +263,7 @@ python -m drg.cli --help
 
   ingest        Load smart-meter data and the weather / carbon context series
   eda           Load curves, seasonality, peak patterns  -> artifacts/figures
-  features      Build the engineered feature table
+  features      Materialise the model-ready dataset (per-site, split-labelled, cached by config hash)
   train         Train and evaluate the forecasting model ladder
   stress        Detect statistical stress periods and summarise them
   scenarios     Run the EV / heat-pump adoption grid and sensitivity analysis
@@ -400,16 +400,11 @@ sensitivity check). Thresholds are estimated on the baseline window and then **h
 scenario that raises demand raises measured stress instead of moving the goalposts with it.
 
 **Electrification is bottom-up.** Each adopting household is simulated individually — EV plug-in
-day, start time inside the evening window, session length, with partial half-hour overlap accounted
-for analytically; heat-pump electrical input driven by heating degrees, shaped by occupancy and
-capped at the unit rating, with a household-specific schedule offset and independent thermostat
-cycling. EV and heat-pump load is **superimposed per household at half-hourly resolution and
-aggregated to the neighbourhood once, at the end**, so the time offsets between households survive
-into the combined peak. Every scenario reports the EV-only and heat-pump-only peaks of the same
-draws and the `diversity_gain_pp` between their sum and the combined peak, and a scenario stops with
-`DiversityError` if the combined EV + heat-pump peak is not strictly below the sum of the two
-individual peaks (`electrification.check_diversity`). The whole simulation repeats
-`monte_carlo_runs` times.
+day, arrival time drawn from an evening-peaked distribution, session energy from annual mileage and
+duration = energy ÷ charger power (so charger power moves the peak and ADMD, not the daily energy),
+with partial half-hour overlap accounted for analytically; heat-pump electrical input driven by heating degrees, shaped by occupancy and
+capped at the unit rating. Diversity factors are applied to the aggregate, and the whole simulation
+repeats `monte_carlo_runs` times.
 
 **Train/serve parity.** The streaming engine and the API rebuild features with the same functions
 used offline, and reuse the same cached carbon-intensity series, so the online design matrix
