@@ -43,10 +43,11 @@ data:
     end: "2014-02-28"
     n_neighbourhoods: 4
     households_per_neighbourhood: 120
-  quality:
-    max_gap_periods: 6          # forward-fill gaps up to 3 hours
-    outlier_z: 6.0              # robust z-score clip
-    min_coverage: 0.8           # drop days with < 80% of 48 periods
+  quality:                       # DRG-143 cleaning rules (recorded in run_report.json)
+    expected_periods_per_day: 48 # half-hours in a day
+    min_coverage: 0.8            # exclude a whole day with < 80% of its readings present (39 of 48)
+    max_gap_periods: 6           # interpolate runs of up to 6 missing half-hours (3 h); longer runs stay missing (DRG-37)
+    outlier_mad_threshold: 3.5   # flag readings > 3.5 x MAD from the median; flagged readings become missing, never clipped
 
 external:
   latitude: 51.5072

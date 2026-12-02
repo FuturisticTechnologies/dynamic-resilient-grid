@@ -13,7 +13,9 @@ reported in every half-hour is kept alongside the total (DRG-29).
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import numpy as np
@@ -179,20 +181,86 @@ def load_lcl_halfhourly(cfg: Config, files: list[Path] | None = None) -> pd.Data
 # --------------------------------------------------------------------------
 # cleaning
 # --------------------------------------------------------------------------
-def clean_demand(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
-    """Regularise the grid, repair short gaps, clip outliers, drop thin days.
+@dataclass(frozen=True)
+class QualityRules:
+    """The written cleaning rules for one run (DRG-143). Recorded in the run report."""
 
-    Half-hours masked for low household coverage arrive as NaN demand and are
-    repaired or dropped exactly like missing readings. ``n_households`` keeps
-    the count that actually reported (0 for a filled-in half-hour) and
-    ``is_imputed`` flags rows whose demand was interpolated.
+    expected_periods_per_day: int = 48
+    min_coverage: float = 0.8
+    max_gap_periods: int = 6
+    outlier_mad_threshold: float = 3.5
+
+    @classmethod
+    def from_config(cls, cfg: Config) -> QualityRules:
+        q = cfg.data.get("quality", {})
+        return cls(
+            expected_periods_per_day=int(q.get("expected_periods_per_day", 48)),
+            min_coverage=float(q.get("min_coverage", 0.8)),
+            max_gap_periods=int(q.get("max_gap_periods", 6)),
+            outlier_mad_threshold=float(q.get("outlier_mad_threshold", 3.5)),
+        )
+
+
+def robust_outlier_mask(values: pd.Series, threshold: float) -> pd.Series:
+    """True where a present reading lies more than ``threshold`` x MAD from the median.
+
+    The median and median absolute deviation (MAD) are taken over the present
+    readings. When more than half the readings are identical the MAD is zero,
+    so the mean absolute deviation is used instead; a lone spike on a flat line
+    is still caught. Nothing is clipped here: callers set flagged readings to
+    missing so the gap rule decides what happens to them.
     """
-    q = cfg.data.get("quality", {})
-    max_gap = int(q.get("max_gap_periods", 6))
-    z_thresh = float(q.get("outlier_z", 6.0))
-    min_cov = float(q.get("min_coverage", 0.8))
+    obs = values.dropna()
+    if obs.empty:
+        return pd.Series(False, index=values.index)
+    med = float(obs.median())
+    dev = (obs - med).abs()
+    scale = float(dev.median())
+    if not scale > 0:
+        scale = float(dev.mean())
+    if not np.isfinite(scale) or scale <= 0:
+        return pd.Series(False, index=values.index)
+    return ((values - med).abs() > threshold * scale).astype(bool)
+
+
+def short_gap_mask(values: pd.Series, max_len: int) -> pd.Series:
+    """True for missing readings that belong to a run of at most ``max_len`` periods.
+
+    Measuring whole runs (rather than letting ``interpolate(limit=...)`` fill the
+    first ``max_len`` points of any run) keeps every longer gap entirely missing.
+    """
+    missing = values.isna()
+    run = (missing != missing.shift()).cumsum()
+    run_len = missing.groupby(run).transform("sum")
+    return missing & (run_len <= max_len)
+
+
+def clean_demand_with_report(df: pd.DataFrame, cfg: Config) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Clean neighbourhood demand and return ``(cleaned, quality_per_neighbourhood)``.
+
+    Rules, applied per neighbourhood in this order (see :class:`QualityRules`):
+
+    1. **Low-coverage days (DRG-143).** A calendar day with fewer than
+       ``min_coverage`` x ``expected_periods_per_day`` readings present (39 of
+       48 by default) is excluded in full. Presence is counted on the readings
+       as they arrived, before any repair, so repaired values cannot rescue a
+       thin day. Excluded days are never partly counted or used as anchors.
+    2. **Implausible readings (DRG-143).** Readings more than
+       ``outlier_mad_threshold`` x MAD from the neighbourhood median are set to
+       missing. They are never clipped.
+    3. **Gap repair (DRG-37).** A run of at most ``max_gap_periods`` missing
+       half-hours is filled by time interpolation. Longer runs stay missing and
+       their rows are dropped.
+
+    Half-hours masked for low household coverage arrive as NaN demand and go
+    through the same rules. ``n_households`` keeps the count that actually
+    reported (0 for a filled-in half-hour) and ``is_imputed`` flags rows whose
+    demand was filled in.
+    """
+    rules = QualityRules.from_config(cfg)
 
     cleaned: list[pd.DataFrame] = []
+    report: list[dict[str, object]] = []
     for nid, sub in df.groupby("neighbourhood_id", observed=True):
         sub = sub.sort_values("timestamp").drop_duplicates("timestamp")
         full = pd.date_range(sub["timestamp"].min(), sub["timestamp"].max(), freq="30min")
@@ -210,46 +278,92 @@ def clean_demand(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
                 sub["n_households"] / sub["n_households_registered"].replace(0, np.nan)
             ).fillna(0.0)
 
-        series = sub["demand_kwh"]
-        was_missing = series.isna()
+        raw = sub["demand_kwh"]
+        day = pd.Series(sub.index.date, index=sub.index)
 
-        # robust outlier clip (median absolute deviation)
-        med = series.median()
-        mad = (series - med).abs().median()
-        scale = 1.4826 * mad if mad > 0 else series.std(ddof=0)
-        if scale and np.isfinite(scale) and scale > 0:
-            upper = med + z_thresh * scale
-            lower = max(0.0, med - z_thresh * scale)
-            n_clipped = int(((series > upper) | (series < lower)).sum())
-            series = series.clip(lower=lower, upper=upper)
-            if n_clipped:
-                log.debug("%s: clipped %s outliers", nid, n_clipped)
+        # 1. low-coverage days: judged on readings present before any repair
+        present_per_day = raw.groupby(day).count()
+        day_ok = (present_per_day / rules.expected_periods_per_day) >= rules.min_coverage
+        excluded_days = set(present_per_day.index[~day_ok.to_numpy()])
+        keep = ~day.isin(excluded_days).to_numpy()
 
-        # interpolate short gaps only; long gaps stay NaN and are dropped
-        series = series.interpolate(method="time", limit=max_gap, limit_area="inside")
-        sub["demand_kwh"] = series
-        sub["is_imputed"] = was_missing & series.notna()
+        values = raw.where(keep)
+
+        # 2. implausible readings: flagged and set to missing, never clipped
+        flagged = robust_outlier_mask(values, rules.outlier_mad_threshold).to_numpy()
+        values = values.mask(flagged)
+
+        # 3. short gaps repaired by time interpolation; longer gaps stay missing
+        short = short_gap_mask(values, rules.max_gap_periods)
+        interpolated = values.interpolate(method="time", limit_area="inside")
+        repaired = values.where(~short, interpolated).where(keep)
+
+        raw_missing = raw.isna().to_numpy()
+        filled = (raw_missing & keep) & repaired.notna().to_numpy()
+        outliers = flagged & keep
+        left_missing = keep & repaired.isna().to_numpy()
+
+        report.append(
+            {
+                "neighbourhood_id": nid,
+                "days_total": int(present_per_day.size),
+                "days_excluded": len(excluded_days),
+                "days_retained": int(present_per_day.size - len(excluded_days)),
+                "half_hours_present": int(raw.notna().sum()),
+                "outliers_flagged": int(outliers.sum()),
+                "gaps_filled": int(filled.sum()),
+                "readings_treated": int(outliers.sum() + filled.sum()),
+                "half_hours_left_missing": int(left_missing.sum()),
+            }
+        )
+
+        sub["demand_kwh"] = repaired
+        sub["is_imputed"] = (raw_missing | flagged) & repaired.notna().to_numpy()
         if "demand_per_household_kwh" in sub:
-            sub["demand_per_household_kwh"] = series / sub["n_households_registered"].replace(0, np.nan)
+            sub["demand_per_household_kwh"] = repaired / sub["n_households_registered"].replace(0, np.nan)
 
-        # drop days with insufficient coverage
-        sub["date"] = sub.index.date
-        coverage = sub.groupby("date")["demand_kwh"].apply(lambda s: s.notna().mean())
-        good_days = set(coverage[coverage >= min_cov].index)
-        sub = sub[sub["date"].isin(good_days)].drop(columns="date")
-        sub = sub.dropna(subset=["demand_kwh"])
+        sub = sub[keep].dropna(subset=["demand_kwh"])
         cleaned.append(sub.reset_index())
 
     out = pd.concat(cleaned, ignore_index=True)
     out["n_households"] = out["n_households"].astype(int)
     out["n_households_registered"] = out["n_households_registered"].astype(int)
+    quality = pd.DataFrame(report)
     log.info(
-        "cleaning: %s -> %s rows retained (%.1f%%)",
+        "cleaning: %s -> %s rows retained (%.1f%%); %s days excluded, %s readings treated",
         f"{len(df):,}",
         f"{len(out):,}",
         100.0 * len(out) / max(len(df), 1),
+        int(quality["days_excluded"].sum()),
+        int(quality["readings_treated"].sum()),
     )
-    return out.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
+    return out.sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True), quality
+
+
+def clean_demand(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+    """Cleaned demand only; see :func:`clean_demand_with_report` for the rules and report."""
+    out, _ = clean_demand_with_report(df, cfg)
+    return out
+
+
+def write_quality_report(quality: pd.DataFrame, rules: QualityRules, path: Path) -> dict[str, object]:
+    """Persist the per-neighbourhood data-quality counts for ``run_report.json``."""
+    counts = [c for c in quality.columns if c != "neighbourhood_id"]
+    payload: dict[str, object] = {
+        "rules": asdict(rules),
+        "totals": {c: int(quality[c].sum()) for c in counts},
+        "neighbourhoods": quality.to_dict(orient="records"),
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+    return payload
+
+
+def read_quality_report(path: Path) -> dict[str, object] | None:
+    """The last written data-quality report, or None when none exists yet."""
+    if not path.exists():
+        return None
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------
@@ -310,7 +424,7 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
         source = "synthetic"
 
     keep_temp = "temperature_c" in raw.columns
-    cleaned = clean_demand(raw[[c for c in raw.columns if c != "temperature_c"]], cfg)
+    cleaned, quality = clean_demand_with_report(raw[[c for c in raw.columns if c != "temperature_c"]], cfg)
     if keep_temp:
         cleaned = cleaned.merge(
             raw[["timestamp", "neighbourhood_id", "temperature_c"]],
@@ -319,5 +433,6 @@ def build_neighbourhood_demand(cfg: Config, force: bool = False) -> pd.DataFrame
         )
     cleaned["source"] = source
     write_table(cleaned, target)
+    write_quality_report(quality, QualityRules.from_config(cfg), cfg.paths.report_dir / "data_quality.json")
     log.info("wrote %s (%s rows, source=%s)", target, f"{len(cleaned):,}", source)
     return cleaned

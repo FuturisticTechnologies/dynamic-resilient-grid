@@ -194,6 +194,18 @@ Half-hours below `data.min_household_coverage` (default 0.5) are treated as gaps
 demand. The synthetic fallback simulates meter dropouts and multi-day outages and produces the same
 columns.
 
+Cleaning rules (DRG-143), configured under `data.quality` and written to
+`artifacts/reports/data_quality.json` and to `data_quality` in `run_report.json`:
+
+* a calendar day with fewer than 39 of its 48 half-hours present (`min_coverage: 0.8`) is excluded
+  in full. Presence is counted before any repair.
+* readings more than `outlier_mad_threshold` (3.5) x MAD from the neighbourhood median are set to
+  missing and repaired like any other gap. They are never clipped.
+* a run of at most `max_gap_periods` (6, i.e. 3 hours) missing half-hours is interpolated. Longer
+  runs stay missing and are dropped (DRG-37).
+* the report gives days excluded, readings flagged, gaps filled and readings left missing, per
+  neighbourhood.
+
 ### Without it
 
 `data.synthetic.enabled: true` (the default) generates a calibrated fallback: bimodal weekday load
