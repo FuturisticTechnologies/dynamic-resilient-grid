@@ -132,6 +132,11 @@ demand of **1.20 kW per EV** and **1.30 kW per heat pump**, and **5.3 kWh per ca
 (≈1,900 kWh/year, consistent with average UK car mileage). These are printed in every scenario
 summary so the numbers can be audited rather than taken on trust.
 
+The scenario table above regenerates from every `run-all`: the five named scenarios
+(`electrification.scenarios.names` in `configs/config.yaml`) are written to
+`artifacts/reports/scenario_sweep.parquet` and to the `electrification.scenario_sweep` block of
+`run_report.json`, one summary line per scenario with its ADMD.
+
 **Top SHAP drivers** — globally and, separately, during stress periods:
 
 | Rank | All periods | Stress periods only |
@@ -169,6 +174,25 @@ Regenerate all of these with `python -m drg.cli run-all`; the numbers land in
 The loader reads in chunks, resolves the published column spellings case-insensitively, folds
 households into fixed-size low-voltage groups by a stable hash of the meter id, and aggregates each
 chunk immediately — so memory stays proportional to the chunk, not the dataset.
+
+**Neighbourhood aggregation and partial households.** A first pass reads only the meter ids and
+assigns `n_neighbourhoods` groups of `households_per_neighbourhood` meters (4 x 120 by default),
+ordered by a stable hash so reruns give the same groups. Meters drop out, so a raw total built from
+a varying household count is not comparable over time. Every half-hourly row therefore keeps:
+
+| column | meaning |
+|---|---|
+| `n_households` | households whose meter reported in that half-hour |
+| `n_households_registered` | households assigned to the neighbourhood |
+| `household_coverage` | `n_households / n_households_registered` |
+| `demand_observed_kwh` | raw sum over the reporting households |
+| `demand_per_household_kwh` | observed sum / reporting households, for comparing sites of different sizes |
+| `demand_kwh` | per-household demand x registered households: the comparable series used downstream |
+| `is_imputed` | demand was interpolated across a short gap during cleaning |
+
+Half-hours below `data.min_household_coverage` (default 0.5) are treated as gaps, not as a fall in
+demand. The synthetic fallback simulates meter dropouts and multi-day outages and produces the same
+columns.
 
 ### Without it
 
@@ -227,13 +251,13 @@ python -m drg.cli --help
 
   ingest        Load smart-meter data and the weather / carbon context series
   eda           Load curves, seasonality, peak patterns  -> artifacts/figures
-  features      Build the engineered feature table
+  features      Materialise the model-ready dataset (per-site, split-labelled, cached by config hash)
   train         Train and evaluate the forecasting model ladder
   stress        Detect statistical stress periods and summarise them
   scenarios     Run the EV / heat-pump adoption grid and sensitivity analysis
   explain       SHAP explainability for the champion model
   run-all       Every stage, end to end, into artifacts/reports/run_report.json
-  replay        Replay historical demand as a live feed with stress alerts
+  replay        Replay historical demand (not a live feed) with forecasts and operator alarms
   context       Fetch the live weather and carbon-intensity snapshot
   serve         Start the FastAPI decision-support service
   dashboard     Launch the Streamlit dashboard
@@ -276,7 +300,7 @@ curl -X POST localhost:8000/scenario \
 python -m drg.cli dashboard        # http://localhost:8501
 ```
 
-Five panels: **Live & forecast** (streaming replay, rolling forecast, severity badge, headroom),
+Five panels: **Replay (historical)** (the operational view, below),
 **Stress profile** (diurnal and seasonal stress concentration, event log), **Scenario studio**
 (adoption sliders, stacked component profile, worst modelled day), **Sensitivity** (peak
 amplification heat map, escalation curves), **Explainability** (SHAP global vs stress-period
@@ -285,6 +309,23 @@ drivers).
 Charts follow a validated colour system: a fixed categorical order checked for colour-vision
 deficiency separation, one blue ramp for magnitude, a reserved status palette that always ships
 with an icon and a label, single y-axes throughout, and a data table beside every chart.
+
+**Replay page.** The operational view replays a historical window at accelerated speed:
+
+- **controls**: play / pause, step one half-hour, +1 day, reset, replay speed (60x to 7,200x;
+  default `streaming.speed_factor`) and jump to a historical date;
+- **labelled as a replay everywhere**: a "HISTORICAL REPLAY - not a live feed" banner with the
+  data source, period and speed; a sidebar notice; the tab name; a "replay clock" marker on the
+  chart. Every time shown is the replayed historical timestamp, never wall-clock time;
+- **live-updating view**: measured vs one-step forecast against the stress threshold, the stress
+  state, headroom, and **why this forecast** — the top feature contributions to the current
+  forecast (TreeSHAP for XGBoost, coefficient x value for linear models);
+- **operator alarms**: alarms are raised once, escalated when severity rises, acknowledged by the
+  operator and cleared when demand falls back, with pre-emptive forecast alarms superseded by
+  measured stress. New alarms pop up as toasts, and the full event log is one click away.
+
+The same session drives `python -m drg.cli replay --speed 1800 --realtime --explain`, which also
+writes `replay_log.parquet` and `replay_alarms.csv`.
 
 ---
 
@@ -323,6 +364,23 @@ electrification:
 **No leakage.** Lags and rolling statistics are computed from shifted values only and never cross a
 neighbourhood boundary; splits are chronological (train → validation → test by wall-clock time);
 rolling-origin cross-validation always trains on the past. Tests assert each of these.
+
+**Train, validation and test windows.** The windows are fixed once, in `configs/config.yaml`
+(`models.train_start`, `models.val_size_days`, `models.test_size_days`, `models.min_train_days`),
+and the training harness applies the same windows to every model:
+
+| Window | Span | Used for |
+|---|---|---|
+| train | first usable half-hour (after the lag warm-up) → validation | fitting |
+| validation | `val_size_days` (30) before the test window | early stopping and champion selection |
+| test | final `test_size_days` (60) = 2,880 half-hours per site | final reporting only |
+
+Windows are half-open, so no half-hour falls in two of them. If the series is too short or a
+window comes out empty, training stops with an error instead of borrowing rows from the
+neighbouring window. The champion is chosen on validation RMSE; test metrics are reported but play
+no part in fitting or selection. The resolved dates are written to `artifacts/reports/split_windows.json`,
+to `model_metrics.json` and to each model bundle, and later stages (SHAP explanations) read them back
+instead of working out their own cutoff.
 
 **Stress is statistical, not physical.** No transformer ratings are published with the Low Carbon
 London data, so stress is the 95th percentile of each site's own history (with mean + 2σ as a

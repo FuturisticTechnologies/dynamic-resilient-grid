@@ -32,6 +32,10 @@ data:
   # low-voltage feeder groups of this size.
   households_per_neighbourhood: 120
   n_neighbourhoods: 4
+  # Partial households: a half-hour where fewer than this share of a
+  # neighbourhood's registered households reported is treated as a gap rather
+  # than as a drop in demand (DRG-29).
+  min_household_coverage: 0.5
   # Fallback synthetic generator (used when no LCL files are present)
   synthetic:
     enabled: true
@@ -63,6 +67,16 @@ features:
   horizon: 1                            # steps ahead (1 = 30 minutes)
 
 models:
+  # Train / validation / test windows (DRG-57), fixed here for the whole
+  # project and enforced by the training harness for every model:
+  #   train      -- from train_start (null = first usable timestamp after the
+  #                 lag warm-up) up to the validation window
+  #   validation -- val_size_days before the test window; early stopping and
+  #                 model selection only
+  #   test       -- the final test_size_days, held out until final reporting
+  #                 (60 days = 2,880 half-hours per neighbourhood)
+  train_start: null
+  min_train_days: 30
   test_size_days: 60
   val_size_days: 30
   n_splits: 5
@@ -137,6 +151,10 @@ electrification:
     diversity_factor: 0.7
     adoption_levels: [0.0, 0.15, 0.3, 0.5, 0.7]
   monte_carlo_runs: 30
+  # Named scenario ladder (DRG-81): the EV and heat-pump adoption levels
+  # above are paired in ascending order, one name per pair.
+  scenarios:
+    names: [base, low, medium, high_medium, high]
 
 streaming:
   speed_factor: 240              # 1 real second == 240 simulated seconds

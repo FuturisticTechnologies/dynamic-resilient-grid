@@ -17,17 +17,22 @@ import numpy as np
 import pandas as pd
 
 from drg.analysis.eda import run_eda
+from drg.analysis.scenarios import define_scenarios, run_scenario_sweep, sweep_report
 from drg.analysis.sensitivity import (
+    adoption_dominance,
+    assumption_sweep,
     elasticity_curve,
+    rank_assumptions,
     run_sensitivity_grid,
     summarise_amplification,
 )
 from drg.config import Config, load_config
 from drg.data.external_apis import build_carbon_intensity_series, build_temperature_series
 from drg.data.lcl_loader import build_neighbourhood_demand
-from drg.features.engineering import build_feature_table
+from drg.features.dataset import SPLIT_COL, TEST, materialise_model_ready
 from drg.models.registry import ModelBundle, load_best
 from drg.models.train import TrainingResult, train_models
+from drg.models.windows import SplitWindows, WindowError, windows_from_config
 from drg.simulation.electrification import EVConfig, HeatPumpConfig, apply_scenario
 from drg.stress.detection import (
     StressThresholds,
@@ -42,6 +47,26 @@ from drg.utils.io import write_table
 from drg.utils.logging_utils import get_logger
 
 log = get_logger(__name__)
+
+
+def project_windows(cfg: Config, features: pd.DataFrame) -> SplitWindows:
+    """The train / validation / test windows used by the last training run.
+
+    Later stages reuse the windows the harness persisted, so they report on
+    exactly the test window the models were scored on. Without a saved file
+    (or when it no longer covers ``features``) the configured windows are
+    resolved afresh.
+    """
+    path = cfg.paths.split_windows
+    if path.exists():
+        try:
+            windows = SplitWindows.load(path)
+            if len(windows.test_frame(features)):
+                return windows
+            log.warning("saved windows %s do not cover the feature table; re-resolving", path.name)
+        except (KeyError, ValueError, WindowError) as exc:
+            log.warning("ignoring unreadable %s: %s", path.name, exc)
+    return windows_from_config(cfg, features["timestamp"])
 
 
 # ===========================================================================
@@ -113,16 +138,13 @@ def stage_eda(cfg: Config, demand: pd.DataFrame | None = None) -> dict[str, Any]
 # stage 3 -- features
 # ===========================================================================
 def stage_features(cfg: Config, force: bool = False) -> pd.DataFrame:
-    target = cfg.paths.feature_table
-    if target.exists() and not force:
-        log.info("using cached %s", target.name)
-        return pd.read_parquet(target)
+    """The model-ready dataset: feature-complete and split-labelled (DRG-51).
 
-    demand = build_neighbourhood_demand(cfg)
-    weather, carbon = load_context_tables(cfg)
-    features = build_feature_table(demand, cfg, weather=weather, carbon=carbon)
-    write_table(features, target)
-    return features
+    One artefact per neighbourhood under ``data/processed/model_ready``,
+    rebuilt only when the dataset config or the upstream data changes.
+    """
+    dataset = materialise_model_ready(cfg, force=force)
+    return dataset.load()
 
 
 # ===========================================================================
@@ -219,6 +241,7 @@ def stage_scenarios(
         seed=cfg.seed,
         runs=1,
         keep_frames=keep_frames,
+        check_diversity=bool(ecfg.get("check_diversity", True)),
     )
     write_table(grid, cfg.paths.sensitivity_output)
 
@@ -232,6 +255,53 @@ def stage_scenarios(
     write_table(curves, cfg.paths.report_dir / "elasticity_curves.parquet")
 
     headline = summarise_amplification(grid)
+
+    # five named scenarios from base to high adoption, one row each (DRG-81)
+    ladder = define_scenarios(
+        list(ecfg["ev"]["adoption_levels"]),
+        list(ecfg["heat_pump"]["adoption_levels"]),
+        names=(ecfg.get("scenarios") or {}).get("names"),
+    )
+    sweep = run_scenario_sweep(
+        window,
+        thresholds,
+        ladder,
+        ev_config=ev_cfg,
+        hp_config=hp_cfg,
+        min_event_periods=int(cfg.stress.get("min_event_periods", 2)),
+        seed=cfg.seed,
+        runs=1,
+    )
+    write_table(sweep, cfg.paths.report_dir / "scenario_sweep.parquet")
+    headline["scenario_sweep"] = sweep_report(sweep)
+    for line in headline["scenario_sweep"]["summaries"]:
+        log.info("scenario %s", line)
+
+    # one-at-a-time assumption sweep: which assumptions the conclusions depend on
+    scfg = ecfg.get("sensitivity", {}) or {}
+    ranges = {k: (float(v[0]), float(v[1])) for k, v in (scfg.get("assumptions") or {}).items()}
+    sweep = assumption_sweep(
+        window,
+        thresholds,
+        reference_ev=float(scfg.get("reference_ev_adoption", 0.4)),
+        reference_hp=float(scfg.get("reference_hp_adoption", 0.3)),
+        ranges=ranges or None,
+        ev_config=ev_cfg,
+        hp_config=hp_cfg,
+        min_event_periods=int(cfg.stress.get("min_event_periods", 2)),
+        seed=cfg.seed,
+        runs=1,
+    )
+    ranking = rank_assumptions(sweep)
+    write_table(sweep, cfg.paths.report_dir / "assumption_sensitivity.parquet")
+    write_table(ranking, cfg.paths.report_dir / "assumption_ranking.parquet")
+    headline["assumption_sensitivity"] = {
+        **adoption_dominance(ranking),
+        "ranking": ranking[["rank", "label", "kind", "stress_frequency_swing_pp", "mean_event_hours_swing"]]
+        .round(3)
+        .to_dict(orient="records"),
+    }
+
     (cfg.paths.report_dir / "sensitivity_summary.json").write_text(
         json.dumps(headline, indent=2, default=str), encoding="utf-8"
     )
@@ -248,6 +318,7 @@ def stage_scenarios(
         hp_config=hp_cfg,
         seed=cfg.seed,
         runs=runs,
+        check_diversity=bool(ecfg.get("check_diversity", True)),
     )
     write_table(mc.frame, cfg.paths.scenario_output)
     headline["monte_carlo_scenario"] = mc.summary
@@ -272,9 +343,11 @@ def stage_explain(
     bundle = bundle or load_best(cfg.paths.model_dir)
     features = features if features is not None else stage_features(cfg)
 
-    test_days = int(cfg.get("models.test_size_days", 60))
-    cutoff = features["timestamp"].max() - pd.Timedelta(days=test_days)
-    test = features[features["timestamp"] >= cutoff]
+    if SPLIT_COL in features.columns:
+        test = features[features[SPLIT_COL] == TEST]
+    else:  # a frame built outside the model-ready dataset
+        test_days = int(cfg.get("models.test_size_days", 60))
+        test = features[features["timestamp"] >= features["timestamp"].max() - pd.Timedelta(days=test_days)]
     if test.empty:
         test = features.tail(min(len(features), sample_size))
 
@@ -347,6 +420,9 @@ def run_all(
         "eda": eda,
         "model": {
             "champion": training.best.name,
+            "selection_window": "validation",
+            "windows": training.windows.to_dict() if training.windows else None,
+            "validation_metrics": training.validation_metrics.to_dict(orient="records"),
             "test_metrics": training.metrics.to_dict(orient="records"),
             "cv_mean_rmse": float(training.cv_metrics["rmse"].mean()) if len(training.cv_metrics) else None,
             "model_path": str(training.model_path) if training.model_path else None,

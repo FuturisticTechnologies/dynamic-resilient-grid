@@ -74,6 +74,23 @@ Two invariants are enforced and tested: rolling statistics are built from **shif
 including the current observation), and `groupby("neighbourhood_id")` means no lag ever crosses a
 site boundary.
 
+### 2.4 Model-ready dataset (`drg.features.dataset`, DRG-51)
+
+The feature table is materialised once, as **one artefact per neighbourhood**:
+`data/processed/model_ready/model_ready_<site>_<config hash>.parquet`. Each artefact is
+feature-complete (every engineered feature plus `target`) and carries a `split` column
+(`train` / `validation` / `test`). The label is assigned once from `models.val_size_days` and
+`models.test_size_days`, so no stage can choose its own split. `train_models` and the SHAP stage
+read it back with `split_frames`, so every model is fitted, early-stopped and scored on the same
+rows.
+
+`manifest.json` records the config hash, a SHA-256 fingerprint of each upstream table (cleaned
+demand, weather, carbon), the split boundaries, row counts per split and the feature columns. The
+hash covers only the settings that shape the dataset (data, features, split windows, location
+and context switches, the heat-pump base temperature and the seed). Training runs reuse the
+artefacts until that hash or an upstream fingerprint changes, or a file is missing.
+`drg features --force` rebuilds them unconditionally.
+
 ---
 
 ## 3. Forecasting (`drg.models`)
@@ -81,8 +98,11 @@ site boundary.
 The ladder exists so that the headline number means something: a 3.4 % MAPE is only impressive
 against the 7.7 % that a seasonal-naive rule achieves on the same window.
 
-- **Splitting** is chronological — train, then a validation window for early stopping, then a
-  held-out test window (60 days by default).
+- **Splitting** is chronological and defined once in config (`drg.models.windows.SplitWindows`):
+  train from the start of the usable series, a validation window for early stopping and champion
+  selection, then a held-out 60-day test window used only for final reporting. Every model
+  in the harness uses the same windows, and the resolved dates are saved to
+  `reports/split_windows.json` for later stages to reuse.
 - **Rolling-origin cross-validation** (`TimeSeriesSplit`) re-fits the champion on five expanding
   windows to show the test result is stable.
 - **Metrics** go beyond accuracy: MAE, RMSE, MAPE, sMAPE, R², bias, P95 absolute error, and then
@@ -149,16 +169,33 @@ checks first is on screen.
 
 Electrical input rises with heating degrees below the balance-point temperature, is shaped by
 morning and evening occupancy peaks with an overnight setback, is scaled by a per-household
-efficiency spread, modulated by thermostat cycling, and is **clipped at the unit rating** — the
+efficiency spread, shifted by a per-household schedule offset, modulated by that household's own
+thermostat cycling (plus a small fleet-wide term), and is **clipped at the unit rating** — the
 clip is applied after cycling, so no unit can ever draw more than it is rated for. Without a
 temperature series the model degrades to a winter-seasonal proxy.
 
-### Aggregation
+### Aggregation (DRG-80)
 
-Technology-specific diversity factors are applied to the aggregate, and the whole simulation is
-repeated `monte_carlo_runs` times so a headline scenario carries a distribution rather than a
-single draw. Each scenario reports peak amplification, energy growth, per-technology ADMD and
-kWh/car/day.
+`drg.simulation.household` keeps every load as a `(half-hours x households)` matrix. EV and
+heat-pump load is **superimposed per household, then summed to the neighbourhood exactly once**.
+Summing each technology to the neighbourhood first and combining afterwards would throw away the
+time offsets between households, and the combined peak would come out additive.
+Per-technology series are kept only as an attribution of the same draws.
+
+Each technology has its own seeded random stream, so EV-only, heat-pump-only and combined
+scenarios share identical draws and can be compared directly. The configured per-technology
+`diversity_factor` is applied to each household as a linear energy calibration; it never stands in
+for timing diversity.
+
+`check_peak_diversity` encodes the physical rule: with both technologies present, the combined
+EV + heat-pump peak must be strictly below the EV peak plus the heat-pump peak, or the scenario
+raises `DiversityError`. Peak amplification is measured against the base peak, which can fall at
+another time, so a super-additive *amplification* is only logged as a warning.
+
+The whole simulation is repeated `monte_carlo_runs` times so a headline scenario carries a
+distribution rather than a single draw. Each scenario reports peak amplification, the EV-only,
+heat-pump-only and additive amplification, `diversity_gain_pp`, energy growth, per-technology
+ADMD and kWh/car/day.
 
 ---
 
@@ -170,7 +207,8 @@ a multiple of the base case, event-duration growth, energy above threshold and t
 
 `elasticity_curve` differentiates peak amplification with respect to adoption to give a marginal
 "% peak per 10 percentage points" figure, and `summarise_amplification` reports the combined case
-against the sum of the two single-technology cases — the two loads peak at overlapping but not
+against the sum of the two single-technology cases of the same draws (`combined_vs_additive_pp`,
+`worst_case_diversity_gain_pp`) — the two loads peak at overlapping but not
 identical times, so the combination is consistently *less* than additive, which is a planning-
 relevant result in itself.
 
@@ -197,7 +235,22 @@ and the forecast to the threshold — raising a *pre-emptive* alert when the for
 the measurement does, which is the only kind of alert with operational value.
 
 Ticks carry severity bands (normal / watch / elevated / high / critical), headroom in kWh and %,
-and optionally the live weather and carbon snapshot.
+optionally the top drivers of the forecast (`explain=True`, `drg.explain.local`), and optionally
+the live weather and carbon snapshot.
+
+### Replay page (DRG-117)
+
+- `ReplaySession` (`drg.streaming.session`) wraps the engine with play / pause / step / seek /
+  reset and a speed ratio (simulated / wall time). `advance(elapsed_s)` turns wall time into whole
+  half-hour periods and carries the remainder, so the replay keeps its pace whatever the page
+  refresh rate. `label()` is the "HISTORICAL REPLAY - not a live feed" text the page and CLI show.
+- `AlarmManager` (`drg.streaming.alarms`) turns ticks into a control-room alarm list. Each alarm is
+  raised once, escalated as severity rises (an escalation needs re-acknowledging), acknowledged,
+  and cleared. A pre-emptive forecast alarm is cleared when the forecast falls back and superseded
+  when measured stress arrives. All alarm times are replay timestamps.
+- The Streamlit **Replay (historical)** tab keeps one session per browser session and redraws in an
+  `st.fragment(run_every=1s)` while playing. Controls use button callbacks so their labels are
+  never stale.
 
 ---
 
