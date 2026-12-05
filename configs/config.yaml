@@ -110,22 +110,21 @@ stress:
   min_event_periods: 2           # >= 1 hour to count as a stress event
 
 electrification:
+  # Equipment values (charger, plug-in window and frequency, heat-pump rating
+  # and COP curve) are read from this file and checked on load (DRG-150).
+  equipment_profile: configs/equipment_profile.yaml
   ev:
-    # Charger power is a parameter: sessions are energy-driven, so a faster
-    # charger shortens (and sharpens) each session without changing the energy
-    # a car needs. The scenario summary reports the resulting ADMD (DRG-74).
-    charger_kw: 7.0
+    # Charger rating, plug-in window and plug-in frequency are in
+    # configs/equipment_profile.yaml (DRG-150). Sessions are energy-driven, so a
+    # faster charger shortens (and sharpens) each session without changing the
+    # energy a car needs. The scenario summary reports the resulting ADMD (DRG-74).
     # Arrival time: truncated normal inside the charging window.
-    window_start_hour: 15.0
-    window_end_hour: 23.5
     weekday_arrival_mean_h: 18.5
     weekday_arrival_sd_h: 1.4
     weekend_arrival_mean_h: 17.5
     weekend_arrival_sd_h: 2.2
-    # Probability that an adopting household plugs in on a given day; UK
-    # drivers with home charging typically plug in every two to four days.
-    weekday_charge_probability: 0.32
-    weekend_charge_probability: 0.24
+    # UK drivers with home charging typically plug in every two to four days;
+    # the plug-in probability is set in configs/equipment_profile.yaml (DRG-150).
     # Session energy is calibrated from mileage: 6,800 miles/year at 3.5
     # miles/kWh is ~1,940 kWh/year, i.e. ~5.3 kWh per car per day, spread over
     # the plug-in days (~18 kWh per session, ~2.6 h at 7 kW). Every scenario
@@ -141,7 +140,7 @@ electrification:
     diversity_factor: 1.0
     adoption_levels: [0.0, 0.2, 0.4, 0.6, 0.8]
   heat_pump:
-    rated_kw: 2.5                # electrical input at design condition
+    # Rating and COP curve: configs/equipment_profile.yaml (DRG-150).
     base_temperature_c: 15.5     # heating degree base
     # Electrical input per heating degree, per household. Calibrated so a
     # typical dwelling draws ~1.2 kW at 5 deg C and saturates at the 2.5 kW
