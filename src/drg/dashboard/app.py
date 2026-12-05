@@ -45,6 +45,12 @@ from drg.analysis.parameter_audit import (  # noqa: E402
 )
 from drg.analysis.studio import adoption_levels, studio_readout  # noqa: E402
 from drg.config import load_config  # noqa: E402
+from drg.dashboard.definitions import (  # noqa: E402
+    STRESS_STATEMENT,
+    WORDING_STATUS,
+    threshold_method_text,
+    threshold_table,
+)
 from drg.dashboard.theme import (  # noqa: E402
     INK_MUTED,
     SEQUENTIAL_BLUE,
@@ -236,6 +242,17 @@ if metrics_json:
     )
 else:
     k5.metric("Forecast R²", "n/a", help="Run: python -m drg.cli train")
+
+# stress definition, shown on every page above the tabs (DRG-155)
+st.info(STRESS_STATEMENT)
+with st.expander("How stress is defined"):
+    st.write(
+        threshold_method_text(
+            float(cfg.stress.get("primary_percentile", 95)), float(cfg.stress.get("sensitivity_sigma", 2.0))
+        )
+    )
+    st.dataframe(threshold_table(thresholds), use_container_width=True, hide_index=True)
+    st.caption(WORDING_STATUS)
 
 tab_replay, tab_stress, tab_scenario, tab_sens, tab_explain = st.tabs(
     ["Replay (historical)", "Stress profile", "Scenario studio", "Sensitivity", "Explainability"]
