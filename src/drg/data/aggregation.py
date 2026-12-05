@@ -193,6 +193,23 @@ def finalise_neighbourhood_demand(
     return out[AGGREGATE_COLUMNS].sort_values(["neighbourhood_id", "timestamp"]).reset_index(drop=True)
 
 
+def to_contract_layout(df: pd.DataFrame) -> pd.DataFrame:
+    """Re-label a DRG-29 aggregate for the demand data contract.
+
+    In the aggregation layout ``n_households`` counts the meters that reported
+    in each half-hour. The contract (``drg.data.validation``) instead reads
+    ``n_households`` as the registered household count, constant per
+    neighbourhood, and the per-half-hour count moves to
+    ``n_households_reporting``. ``n_households_registered`` is kept with the
+    same value so existing site-size consumers (API, dashboard, electrification
+    scaling) read the same numbers as before.
+    """
+    out = df.copy()
+    out["n_households_reporting"] = out["n_households"]
+    out["n_households"] = out["n_households_registered"].astype(int)
+    return out
+
+
 def aggregate_to_neighbourhoods(
     readings: pd.DataFrame,
     n_neighbourhoods: int = 4,

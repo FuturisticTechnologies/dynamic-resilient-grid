@@ -154,11 +154,18 @@ def test_lcl_loader_end_to_end(cfg, tmp_path):
 
 
 def test_synthetic_matches_the_aggregation_schema():
+    # the per-half-hour reporting count lives in n_households_reporting (DRG-24);
+    # n_households_registered is the constant site size
     df = generate_synthetic_neighbourhoods("2013-01-01", "2013-03-01", 2, 120, seed=11)
-    for col in ["n_households", "n_households_registered", "household_coverage", "demand_observed_kwh"]:
+    for col in [
+        "n_households_reporting",
+        "n_households_registered",
+        "household_coverage",
+        "demand_observed_kwh",
+    ]:
         assert col in df.columns
-    assert (df["n_households"] <= df["n_households_registered"]).all()
-    assert df["n_households"].nunique() > 1, "the reporting count must vary over time"
+    assert (df["n_households_reporting"] <= df["n_households_registered"]).all()
+    assert df["n_households_reporting"].nunique() > 1, "the reporting count must vary over time"
 
 
 def test_cleaning_keeps_counts_and_flags_imputed_rows(cfg):
@@ -179,6 +186,11 @@ def test_cleaning_keeps_counts_and_flags_imputed_rows(cfg):
 def test_same_period_aggregation_columns_are_not_features():
     df = generate_synthetic_neighbourhoods("2013-01-01", "2013-01-05", 1, 50, seed=2)
     cols = feature_columns(df)
-    for leaky in ["demand_observed_kwh", "demand_per_household_kwh", "n_households", "household_coverage"]:
+    for leaky in [
+        "demand_observed_kwh",
+        "demand_per_household_kwh",
+        "n_households_reporting",
+        "household_coverage",
+    ]:
         assert leaky not in cols
     assert "n_households_registered" in cols
