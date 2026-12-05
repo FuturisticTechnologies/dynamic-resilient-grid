@@ -38,6 +38,11 @@ if __package__ in (None, ""):  # allow `streamlit run src/drg/dashboard/app.py`
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drg import __version__  # noqa: E402
+from drg.analysis.parameter_audit import (  # noqa: E402
+    audit_figures,
+    audit_warnings,
+    load_planning_ranges,
+)
 from drg.config import load_config  # noqa: E402
 from drg.dashboard.theme import (  # noqa: E402
     INK_MUTED,
@@ -575,6 +580,10 @@ with tab_scenario:
             f"{result.summary['ev_mileage_check_ratio']:.2f}×",
             help="Implied annual mileage over the configured annual_miles; ~1.0 is consistent",
         )
+    # planning-range check (DRG-149): warn beside the figures, never change them
+    audit = audit_figures(result.summary, load_planning_ranges(cfg.electrification.get("planning_ranges")))
+    for message in audit_warnings(audit):
+        st.warning(f"Outside planning range: {message}")
 
     profile = (
         result.frame.assign(period=lambda d: d["timestamp"].dt.hour * 2 + d["timestamp"].dt.minute // 30)
