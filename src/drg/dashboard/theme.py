@@ -39,6 +39,7 @@ STATUS = {
     "elevated": "#fab219",
     "high": "#ec835a",
     "critical": "#d03b3b",
+    "stress": "#d03b3b",
     "good": "#0ca30c",
     "warning": "#fab219",
     "serious": "#ec835a",
@@ -50,6 +51,7 @@ STATUS_ICON = {
     "elevated": "!",
     "high": "!!",
     "critical": "!!!",
+    "stress": "!!!",
     "unknown": "?",
 }
 

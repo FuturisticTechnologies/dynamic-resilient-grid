@@ -108,6 +108,10 @@ stress:
   primary_percentile: 95
   sensitivity_sigma: 2.0
   min_event_periods: 2           # >= 1 hour to count as a stress event
+  # Severity bands (DRG-153): "elevated" starts at this share of the P95
+  # threshold; "stress" is at or above the threshold itself.
+  severity:
+    elevated_ratio: 0.85
 
 electrification:
   # Equipment values (charger, plug-in window and frequency, heat-pump rating
