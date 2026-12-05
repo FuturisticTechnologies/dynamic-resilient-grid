@@ -56,6 +56,10 @@ external:
   use_weather: true
   use_carbon_intensity: true
   cache_hours: 6
+  # live context panel (DRG-154): refetch interval, and the age after which a
+  # retrieved value is labelled stale
+  context_cache_minutes: 15
+  stale_after_minutes: 60
 
 features:
   target: demand_kwh
