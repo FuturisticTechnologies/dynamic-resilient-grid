@@ -35,6 +35,7 @@ from drg.analysis.sensitivity import (
 )
 from drg.analysis.weather_response import WeatherResponseError, heat_pump_weather_response
 from drg.config import Config, load_config
+from drg.data.assignment import assignment_report
 from drg.data.external_apis import build_carbon_intensity_series, build_temperature_series
 from drg.data.lcl_loader import build_neighbourhood_demand, read_quality_report
 from drg.features.engineering import build_feature_table
@@ -461,6 +462,7 @@ def run_all(
             "source": str(demand.get("source", pd.Series(["unknown"])).iloc[0]),
             "period": [str(demand["timestamp"].min()), str(demand["timestamp"].max())],
         },
+        "neighbourhood_assignment": assignment_report(cfg),
         "eda": eda,
         "model": {
             "champion": training.best.name,

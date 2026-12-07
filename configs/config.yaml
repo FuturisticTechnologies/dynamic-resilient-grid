@@ -32,6 +32,10 @@ data:
   # low-voltage feeder groups of this size.
   households_per_neighbourhood: 120
   n_neighbourhoods: 4
+  # Deterministic assignment (DRG-144): rank = BLAKE2b(salt | household id).
+  # Changing the salt, group size or group count changes the config hash
+  # written beside the assignment table in data/interim.
+  assignment_salt: "drg-neighbourhood-v1"
   # Partial households: a half-hour where fewer than this share of a
   # neighbourhood's registered households reported is treated as a gap rather
   # than as a drop in demand (DRG-29).

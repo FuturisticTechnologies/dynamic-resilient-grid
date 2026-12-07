@@ -23,6 +23,7 @@ import pandas as pd
 
 from drg.config import Config
 from drg.data.aggregation import (
+    DEFAULT_SALT,
     aggregate_household_reads,
     assign_neighbourhoods,
     combine_partial_aggregates,
@@ -30,6 +31,7 @@ from drg.data.aggregation import (
     registered_counts,
     to_contract_layout,
 )
+from drg.data.assignment import assignment_settings, write_assignment_table
 from drg.data.quality_summary import summarise_coverage
 from drg.data.synthetic import generate_synthetic_neighbourhoods
 from drg.utils.io import write_table
@@ -145,7 +147,11 @@ def load_lcl_halfhourly(cfg: Config, files: list[Path] | None = None) -> pd.Data
     mapping = cfg.data["column_map"]
     chunk_size = int(cfg.data.get("chunk_size", 1_000_000))
 
-    membership = assign_neighbourhoods(_scan_household_ids(files, mapping, chunk_size), n_groups, per_group)
+    salt = str(cfg.data.get("assignment_salt", DEFAULT_SALT))
+    membership = assign_neighbourhoods(
+        _scan_household_ids(files, mapping, chunk_size), n_groups, per_group, salt
+    )
+    write_assignment_table(membership, assignment_settings(cfg), cfg.paths.interim_dir)
     log.info(
         "neighbourhood membership: %s",
         ", ".join(f"{k}={v}" for k, v in sorted(registered_counts(membership).items())),
