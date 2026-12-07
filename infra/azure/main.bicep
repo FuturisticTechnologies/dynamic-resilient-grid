@@ -57,6 +57,9 @@ param apiMinReplicas int = 0
 @description('Cron expression for the nightly retraining job (UTC).')
 param pipelineCron string = '0 2 * * *'
 
+@description('GitHub repository (owner/name) allowed to sign in to the workload identity via OIDC.')
+param githubRepository string = 'FuturisticTechnologies/dynamic-resilient-grid'
+
 @description('Tags applied to every resource.')
 param tags object = {
   project: 'dynamic-resilient-grid'
@@ -88,6 +91,19 @@ resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' 
   name: 'id-${baseName}'
   location: location
   tags: tags
+}
+
+// CI/CD sign-in: GitHub jobs federate as this identity (no secrets). Jobs that
+// run without an environment (training, promotion gate) use the branch subject.
+module githubOidc 'modules/federated.bicep' = {
+  name: 'github-oidc'
+  params: {
+    identityName: identity.name
+    subjects: [
+      'repo:${githubRepository}:environment:${environmentName}'
+      'repo:${githubRepository}:ref:refs/heads/main'
+    ]
+  }
 }
 
 // ---------------------------------------------------------------------------
