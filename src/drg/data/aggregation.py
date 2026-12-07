@@ -53,8 +53,16 @@ def neighbourhood_label(index: int) -> str:
     return f"N{index + 1:02d}"
 
 
-def _hash_key(meter_id: object) -> int:
-    digest = hashlib.blake2b(str(meter_id).encode("utf-8"), digest_size=8).digest()
+DEFAULT_SALT = "drg-neighbourhood-v1"
+
+
+def _hash_key(meter_id: object, salt: str = DEFAULT_SALT) -> int:
+    """Stable 64-bit key from the household id and the configured salt (DRG-144).
+
+    BLAKE2b is used rather than ``hash()`` because Python's string hash is
+    randomised per process, which would break reproducibility between runs.
+    """
+    digest = hashlib.blake2b(f"{salt}|{meter_id}".encode(), digest_size=8).digest()
     return int.from_bytes(digest, "big")
 
 
@@ -65,10 +73,11 @@ def assign_neighbourhoods(
     household_ids: Iterable[object],
     n_neighbourhoods: int = 4,
     households_per_neighbourhood: int = 120,
+    salt: str = DEFAULT_SALT,
 ) -> dict[str, str]:
     """Deterministically assign households to fixed-size neighbourhoods.
 
-    Households are ordered by a stable hash of the meter id (independent of
+    Households are ordered by a stable salted hash of the meter id (independent of
     file order, so reruns and re-exports give the same groups), the first
     ``n_neighbourhoods * households_per_neighbourhood`` are kept and dealt
     round-robin, giving every neighbourhood the same size. Households beyond
@@ -81,7 +90,7 @@ def assign_neighbourhoods(
         raise ValueError("households_per_neighbourhood must be >= 1")
 
     unique = {str(h) for h in household_ids if h is not None and not pd.isna(h)}
-    ordered = sorted(unique, key=lambda h: (_hash_key(h), h))
+    ordered = sorted(unique, key=lambda h: (_hash_key(h, salt), h))
     budget = n_neighbourhoods * households_per_neighbourhood
     selected = ordered[:budget]
     if len(selected) < budget:
@@ -129,6 +138,9 @@ def aggregate_household_reads(readings: pd.DataFrame, membership: Mapping[str, s
         return pd.DataFrame(columns=cols)
 
     df["timestamp"] = pd.to_datetime(df["timestamp"]).dt.floor("30min")
+    # fixed row order: float sums depend on summation order, so sort before the
+    # groupby to make the result independent of input order (DRG-144, AC-15)
+    df = df.sort_values(["timestamp", "household_id", "demand_kwh"], kind="mergesort")
     df = df.drop_duplicates(subset=["household_id", "timestamp"], keep="first")
 
     return (
@@ -216,11 +228,12 @@ def aggregate_to_neighbourhoods(
     households_per_neighbourhood: int = 120,
     min_household_coverage: float = 0.5,
     membership: Mapping[str, str] | None = None,
+    salt: str = DEFAULT_SALT,
 ) -> pd.DataFrame:
     """One-shot household -> neighbourhood aggregation for in-memory reads."""
     if membership is None:
         membership = assign_neighbourhoods(
-            readings["household_id"].unique(), n_neighbourhoods, households_per_neighbourhood
+            readings["household_id"].unique(), n_neighbourhoods, households_per_neighbourhood, salt
         )
     partial = aggregate_household_reads(readings, membership)
     return finalise_neighbourhood_demand(partial, registered_counts(membership), min_household_coverage)
