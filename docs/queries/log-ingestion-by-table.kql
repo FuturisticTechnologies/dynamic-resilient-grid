@@ -1,0 +1,8 @@
+// Billable log ingestion per table for the last 7 days (DRG-204).
+// Use it to find the high-volume tables before moving them to the Basic plan
+// or changing sampling. Quantity is in MB, so dividing by 1000 gives GB.
+Usage
+| where TimeGenerated > ago(7d)
+| where IsBillable == true
+| summarize IngestedGb = round(sum(Quantity) / 1000, 3) by DataType, bin(TimeGenerated, 1d)
+| order by TimeGenerated desc, IngestedGb desc

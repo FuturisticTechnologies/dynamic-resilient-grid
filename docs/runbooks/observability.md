@@ -14,6 +14,8 @@ Insights is workspace-based and uses the same workspace.
 
 Alerts go to the action group created with the nightly job rules.
 
+Table plans, the daily ingestion cap and the 80% cost alert are in `log-cost.md`.
+
 ## Operations workbook
 
 The `DRG operations` workbook shows API latency and errors, container starts (cold
