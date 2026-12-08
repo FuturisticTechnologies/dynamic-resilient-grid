@@ -2,7 +2,8 @@
 
 Endpoints (matching the JSON API surface in the proposal architecture):
 
-    GET  /health              liveness / readiness for Azure Container Apps
+    GET  /health              liveness for Azure Container Apps
+    GET  /ready               readiness: 200 once the artifacts are loaded, else 503
     GET  /context             live weather + carbon intensity
     GET  /neighbourhoods      configured sites and their stress thresholds
     GET  /forecast            rolling one-step-ahead forecast + stress alert
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from functools import lru_cache
 from typing import Any
 
@@ -63,11 +65,11 @@ app.add_middleware(
 
 
 # Only traffic that came through Azure Front Door may reach the API (DRG-203).
-# Front Door stamps every request it forwards with its id in X-Azure-FDID. Health
-# probes run inside the Container Apps environment and CORS preflights carry no
-# data, so both are let through.
+# Front Door stamps every request it forwards with its id in X-Azure-FDID. The health
+# and readiness probes run inside the Container Apps environment, and CORS preflights
+# carry no data, so those are let through.
 FRONT_DOOR_ID = os.getenv("DRG_FRONT_DOOR_ID", "").strip()
-_FRONT_DOOR_EXEMPT_PATHS = {"/health"}
+_FRONT_DOOR_EXEMPT_PATHS = {"/health", "/ready"}
 
 
 @app.middleware("http")
@@ -119,6 +121,44 @@ def _read_json(path) -> Any:
 
 
 # ===========================================================================
+# readiness: artifacts are loaded before the replica takes traffic (DRG-207)
+# ===========================================================================
+_STARTED_AT = time.monotonic()
+_readiness: dict[str, Any] = {"ready": False, "time_to_ready_s": None, "missing": []}
+
+
+def load_artifacts() -> list[str]:
+    """Load the demand window, stress thresholds and champion model.
+
+    Returns the artifacts that could not be loaded, each with its reason. The replica
+    reports ready only when the list is empty. Failed loads are not cached, so a later
+    call retries once the file has appeared.
+    """
+    missing: list[str] = []
+    for name, loader in (("demand", _demand), ("thresholds", _thresholds), ("model", _bundle)):
+        try:
+            loader()
+        except HTTPException as exc:
+            missing.append(f"{name}: {exc.detail}")
+        except Exception as exc:  # unreadable or corrupt artifact
+            missing.append(f"{name}: {exc}")
+    _readiness["missing"] = missing
+    _readiness["ready"] = not missing
+    if not missing and _readiness["time_to_ready_s"] is None:
+        _readiness["time_to_ready_s"] = round(time.monotonic() - _STARTED_AT, 3)
+    return missing
+
+
+@app.on_event("startup")
+def _load_on_startup() -> None:
+    missing = load_artifacts()
+    if missing:
+        log.warning("API started without its artifacts: %s", "; ".join(missing))
+    else:
+        log.info("API ready after %.3fs", _readiness["time_to_ready_s"])
+
+
+# ===========================================================================
 # schemas
 # ===========================================================================
 class ScenarioRequest(BaseModel):
@@ -148,6 +188,21 @@ def health() -> dict[str, Any]:
         "data_ready": cfg.paths.neighbourhood_demand.exists(),
         "model_ready": any(cfg.paths.model_dir.glob("*.joblib")),
     }
+
+
+@app.get("/ready")
+def ready() -> dict[str, Any]:
+    """200 once every artifact is loaded; 503 with the reason until then (DRG-207).
+
+    Container Apps sends traffic to a replica only after this returns 200.
+    """
+    if not _readiness["ready"]:
+        load_artifacts()  # an artifact may have landed on the share since start-up
+    if _readiness["ready"]:
+        return {"ready": True, "time_to_ready_s": _readiness["time_to_ready_s"]}
+    detail = "Artifacts not loaded: " + "; ".join(_readiness["missing"])
+    log.warning(detail)
+    raise HTTPException(status_code=503, detail=detail)
 
 
 @app.get("/context")
