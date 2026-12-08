@@ -151,19 +151,30 @@ jobs:
             --name "cj-${NAME_PREFIX}-${ENVIRONMENT_NAME}-pipeline" \
             -g "$AZURE_RESOURCE_GROUP" --only-show-errors
 
-      - name: Smoke-test the API
+      - name: Smoke-test the API and dashboard
+        id: smoke
         run: |
-          URL=$(az deployment group show -g "$AZURE_RESOURCE_GROUP" \
-            -n "drg-${{ steps.tag.outputs.value }}-apps" \
+          DEP="drg-${{ steps.tag.outputs.value }}-apps"
+          API=$(az deployment group show -g "$AZURE_RESOURCE_GROUP" -n "$DEP" \
             --query properties.outputs.apiUrl.value -o tsv)
-          echo "API: $URL"
-          for attempt in $(seq 1 20); do
-            if curl -fsS "$URL/health" > /tmp/health.json; then
-              cat /tmp/health.json; exit 0
+          DASH=$(az deployment group show -g "$AZURE_RESOURCE_GROUP" -n "$DEP" \
+            --query properties.outputs.dashboardUrl.value -o tsv)
+          bash scripts/smoke_apps.sh "$API/health" "$DASH/_stcore/health"
+
+      - name: Roll back to the previous revision when the smoke test fails
+        if: ${{ failure() && steps.smoke.outcome == 'failure' }}
+        run: |
+          for app in "ca-${NAME_PREFIX}-${ENVIRONMENT_NAME}-api" "ca-${NAME_PREFIX}-${ENVIRONMENT_NAME}-dash"; do
+            PREV=$(az containerapp revision list -n "$app" -g "$AZURE_RESOURCE_GROUP" \
+              --query "sort_by([],&properties.createdTime)[-2].name" -o tsv 2>/dev/null || true)
+            if [[ -n "$PREV" && "$PREV" != "None" ]]; then
+              echo "Reactivating $PREV for $app"
+              az containerapp revision activate -n "$app" -g "$AZURE_RESOURCE_GROUP" \
+                --revision "$PREV" --only-show-errors \
+                || echo "::warning::could not reactivate $PREV for $app"
             fi
-            echo "  waiting for the API to come up ($attempt/20)"; sleep 15
           done
-          echo "API did not become healthy in time"; exit 1
+          exit 1
 
       - name: Summary
         if: always()

@@ -190,6 +190,14 @@ def test_ci_runs_on_every_pull_request(workflows):
     assert not (trigger["pull_request"] or {}).get("branches"), "pull requests must not be filtered by branch"
 
 
+def test_release_rolls_back_when_the_smoke_test_fails(workflows):
+    steps = workflows["deploy-azure.yml"]["jobs"]["deploy"]["steps"]
+    smoke = next(s for s in steps if s.get("id") == "smoke")
+    assert "smoke_apps.sh" in smoke["run"], "smoke test must use the shared script"
+    rollback = next(s for s in steps if "Roll back" in s.get("name", ""))
+    assert "steps.smoke.outcome == 'failure'" in rollback["if"]
+
+
 def test_sample_request_is_committed_for_the_smoke_test():
     sample = ROOT / "infra" / "aml" / "sample-request.json"
     assert sample.exists(), "the smoke test invokes the endpoint with this file"

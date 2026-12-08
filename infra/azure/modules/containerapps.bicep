@@ -236,6 +236,12 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
           ]
           probes: [
             {
+              type: 'Liveness'
+              httpGet: { path: '/_stcore/health', port: 8501 }
+              initialDelaySeconds: 30
+              periodSeconds: 30
+            }
+            {
               type: 'Readiness'
               httpGet: { path: '/_stcore/health', port: 8501 }
               initialDelaySeconds: 20
@@ -250,6 +256,16 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: 1
         maxReplicas: 3
+        rules: [
+          {
+            name: 'http-scale'
+            http: {
+              metadata: {
+                concurrentRequests: '20'
+              }
+            }
+          }
+        ]
       }
     }
   }
