@@ -99,6 +99,21 @@ module monitoring 'modules/monitoring.bicep' = {
 }
 
 // ---------------------------------------------------------------------------
+// public edge: Front Door profile and WAF (DRG-203). The profile comes first
+// because the apps need its id; the origins and routes follow the apps below.
+// ---------------------------------------------------------------------------
+module frontDoor 'modules/frontdoor.bicep' = {
+  name: 'front-door'
+  params: {
+    tags: tags
+    profileName: 'afd-${baseName}'
+    endpointName: 'ep-${baseName}'
+    wafPolicyName: take('waf${replace(namePrefix, '-', '')}${environmentName}', 80)
+    workspaceId: monitoring.outputs.workspaceId
+  }
+}
+
+// ---------------------------------------------------------------------------
 // identity used by every compute resource (no secrets in app settings)
 // ---------------------------------------------------------------------------
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
@@ -239,6 +254,18 @@ module apps 'modules/containerapps.bicep' = {
     keyVaultName: keyvault.outputs.keyVaultName
     hasOpenWeatherKey: !empty(openWeatherApiKey)
     infrastructureSubnetId: networkIsolation ? network!.outputs.acaSubnetId : ''
+    frontDoorId: frontDoor.outputs.frontDoorId
+    frontDoorHostName: frontDoor.outputs.endpointHostName
+  }
+}
+
+module frontDoorRoutes 'modules/frontdoor-routes.bicep' = {
+  name: 'front-door-routes'
+  params: {
+    profileName: 'afd-${baseName}'
+    endpointName: 'ep-${baseName}'
+    apiHostName: apps.outputs.apiFqdn
+    dashboardHostName: apps.outputs.dashboardFqdn
   }
 }
 
@@ -253,6 +280,17 @@ module jobAlerts 'modules/job-alerts.bicep' = {
     jobName: apps.outputs.pipelineJobName
     workspaceId: monitoring.outputs.workspaceId
     alertEmail: alertEmail
+  }
+}
+
+// WAF blocked-request spikes (DRG-203)
+module frontDoorAlerts 'modules/frontdoor-alerts.bicep' = {
+  name: 'front-door-alerts'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    actionGroupId: jobAlerts.outputs.actionGroupId
   }
 }
 
@@ -353,8 +391,8 @@ module aml 'modules/machinelearning.bicep' = if (deployMachineLearning) {
 // ---------------------------------------------------------------------------
 // outputs
 // ---------------------------------------------------------------------------
-output apiUrl string = 'https://${apps.outputs.apiFqdn}'
-output dashboardUrl string = 'https://${apps.outputs.dashboardFqdn}'
+output apiUrl string = 'https://${frontDoor.outputs.endpointHostName}'
+output dashboardUrl string = 'https://${frontDoor.outputs.endpointHostName}'
 output containerRegistry string = registry.outputs.loginServer
 output storageAccount string = storage.outputs.storageAccountName
 output keyVault string = keyvault.outputs.keyVaultName

@@ -16,13 +16,15 @@ Endpoints (matching the JSON API surface in the proposal architecture):
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from drg import __version__
@@ -58,6 +60,27 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
+
+# Only traffic that came through Azure Front Door may reach the API (DRG-203).
+# Front Door stamps every request it forwards with its id in X-Azure-FDID. Health
+# probes run inside the Container Apps environment and CORS preflights carry no
+# data, so both are let through.
+FRONT_DOOR_ID = os.getenv("DRG_FRONT_DOOR_ID", "").strip()
+_FRONT_DOOR_EXEMPT_PATHS = {"/health"}
+
+
+@app.middleware("http")
+async def require_front_door(request: Request, call_next):
+    if (
+        FRONT_DOOR_ID
+        and request.method != "OPTIONS"
+        and request.url.path not in _FRONT_DOOR_EXEMPT_PATHS
+        and request.headers.get("x-azure-fdid") != FRONT_DOOR_ID
+    ):
+        log.warning("Rejected request that did not come through Front Door: %s", request.url.path)
+        return JSONResponse(status_code=403, content={"detail": "Forbidden"})
+    return await call_next(request)
 
 
 # ===========================================================================
