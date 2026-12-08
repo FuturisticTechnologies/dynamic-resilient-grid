@@ -3,8 +3,10 @@
 //
 // Data governance note: the UK Data Service End User Licence for study 7857
 // prohibits publishing the raw data. The account therefore disables public
-// blob access, enforces TLS 1.2 and HTTPS, and is reachable only through the
-// managed identity granted below.
+// blob access and enforces TLS 1.2 and HTTPS. Data access goes through the
+// managed identity granted below. Shared-key access stays on only because the
+// Container Apps Azure Files mount needs the account key; that key reaches Bicep
+// as a secure parameter and is never output.
 param location string
 param tags object
 param storageAccountName string
@@ -58,6 +60,10 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
       enabled: true
       days: 7
     }
+    containerDeleteRetentionPolicy: {
+      enabled: true
+      days: 7
+    }
   }
 }
 
@@ -74,6 +80,12 @@ resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2
 resource fileService 'Microsoft.Storage/storageAccounts/fileServices@2023-05-01' = {
   parent: storage
   name: 'default'
+  properties: {
+    shareDeleteRetentionPolicy: {
+      enabled: true
+      days: 7
+    }
+  }
 }
 
 resource share 'Microsoft.Storage/storageAccounts/fileServices/shares@2023-05-01' = {
@@ -109,5 +121,3 @@ output storageAccountId string = storage.id
 output storageAccountName string = storage.name
 output fileShareName string = share.name
 output blobEndpoint string = storage.properties.primaryEndpoints.blob
-#disable-next-line outputs-should-not-contain-secrets
-output primaryKey string = storage.listKeys().keys[0].value

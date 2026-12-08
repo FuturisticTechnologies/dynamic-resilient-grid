@@ -146,6 +146,12 @@ module registry 'modules/registry.bicep' = {
 // ---------------------------------------------------------------------------
 // compute
 // ---------------------------------------------------------------------------
+// Existing reference so the Azure Files mount key is read here and handed to the
+// secure parameter below. It is never written to a deployment output.
+resource storageRef 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
+  name: storage.outputs.storageAccountName
+}
+
 module apps 'modules/containerapps.bicep' = {
   name: 'containerapps'
   params: {
@@ -161,7 +167,7 @@ module apps 'modules/containerapps.bicep' = {
     logAnalyticsKey: monitoring.outputs.primarySharedKey
     appInsightsConnectionString: monitoring.outputs.connectionString
     storageAccountName: storage.outputs.storageAccountName
-    storageAccountKey: storage.outputs.primaryKey
+    storageAccountKey: storageRef.listKeys().keys[0].value
     fileShareName: storage.outputs.fileShareName
     apiMinReplicas: apiMinReplicas
     pipelineCron: pipelineCron
@@ -184,6 +190,18 @@ module jobAlerts 'modules/job-alerts.bicep' = {
     jobName: apps.outputs.pipelineJobName
     workspaceId: monitoring.outputs.workspaceId
     alertEmail: alertEmail
+  }
+}
+
+// ---------------------------------------------------------------------------
+// data residency: every resource in this group must sit in UK South (DRG-174)
+// ---------------------------------------------------------------------------
+module regionPolicy 'modules/policy.bicep' = {
+  name: 'uk-region-policy'
+  params: {
+    allowedLocations: [
+      'uksouth'
+    ]
   }
 }
 
