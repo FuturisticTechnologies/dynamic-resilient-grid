@@ -8,8 +8,9 @@ name: Model train, gate and deploy
 #
 # Nothing reaches production traffic without clearing the gate in
 # src/drg/mlops/gate.py and passing a live scoring smoke test. Any failure
-# after the new slot is created rolls back by deleting it and leaving the
-# incumbent on 100% of traffic.
+# after the new slot is created rolls back: traffic goes back to the incumbent
+# first, then the new slot is deleted. If traffic cannot be restored, the new
+# slot is kept and the job fails so someone can recover it by hand.
 # ---------------------------------------------------------------------------
 
 on:
@@ -382,20 +383,26 @@ jobs:
       - name: Roll back
         if: failure() && steps.slot.outputs.new != ''
         run: |
-          set +e
+          set -uo pipefail
           WS="mlw-${NAME_PREFIX}-${ENVIRONMENT_NAME}"
           LIVE=${{ steps.slot.outputs.live }}
           NEW=${{ steps.slot.outputs.new }}
           echo "::error::Deployment failed - rolling back to '${LIVE:-none}'"
           if [[ -n "$LIVE" ]]; then
-            az ml online-endpoint update -n "$ENDPOINT_NAME" \
-              --traffic "$LIVE=100 $NEW=0" \
-              -g "$AZURE_RESOURCE_GROUP" -w "$WS" --only-show-errors
+            # Restore traffic before removing anything. If that fails, keep the new
+            # slot: deleting it while it still takes traffic leaves no serving slot.
+            if ! az ml online-endpoint update -n "$ENDPOINT_NAME" \
+                   --traffic "$LIVE=100 $NEW=0" \
+                   -g "$AZURE_RESOURCE_GROUP" -w "$WS" --only-show-errors; then
+              echo "::error::Could not restore traffic to $LIVE; keeping $NEW for manual recovery"
+              exit 1
+            fi
           fi
           az ml online-deployment delete -n "$NEW" \
             --endpoint-name "$ENDPOINT_NAME" \
             -g "$AZURE_RESOURCE_GROUP" -w "$WS" --yes --only-show-errors
           echo "Rolled back. The previous model is still serving."
+          echo "### Rolled back: ${NEW} removed, traffic on ${LIVE:-none}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Summary
         if: always()
