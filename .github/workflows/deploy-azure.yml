@@ -105,6 +105,41 @@ jobs:
               --file "$file" . --only-show-errors
           done
 
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Resolve the image digests
+        run: |
+          az acr login --name "${{ steps.infra.outputs.registryName }}"
+          : > "$RUNNER_TEMP/digests.txt"
+          for image in drg-api drg-dashboard drg-pipeline; do
+            digest=$(az acr repository show --name "${{ steps.infra.outputs.registryName }}" \
+              --image "$image:${{ steps.tag.outputs.value }}" --query digest -o tsv)
+            echo "$image $digest" >> "$RUNNER_TEMP/digests.txt"
+          done
+
+      - name: Sign the images (keyless, Sigstore)
+        env:
+          REGISTRY: ${{ steps.infra.outputs.registry }}
+        run: |
+          while read -r image digest; do
+            cosign sign --yes "$REGISTRY/$image@$digest"
+          done < "$RUNNER_TEMP/digests.txt"
+
+      - name: Attach build provenance to the images
+        run: |
+          cat > "$RUNNER_TEMP/provenance.json" <<EOF
+          {
+            "builder": {"id": "https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"},
+            "buildType": "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/deploy-azure.yml",
+            "invocation": {"configSource": {"uri": "git+https://github.com/${GITHUB_REPOSITORY}@${GITHUB_REF}", "digest": {"sha1": "${GITHUB_SHA}"}}}
+          }
+          EOF
+          while read -r image digest; do
+            cosign attest --yes --type slsaprovenance \
+              --predicate "$RUNNER_TEMP/provenance.json" "${{ steps.infra.outputs.registry }}/$image@$digest"
+          done < "$RUNNER_TEMP/digests.txt"
+
       - name: Scan drg-api for Critical and High vulnerabilities
         uses: aquasecurity/trivy-action@0.28.0
         with:
@@ -140,6 +175,24 @@ jobs:
               "${{ steps.infra.outputs.registry }}/$image:${{ steps.tag.outputs.value }}" -u)
             [[ "$uid" == "10001" ]] || { echo "::error::$image runs as uid $uid"; exit 1; }
           done
+
+      - name: Verify image signatures before the rollout
+        env:
+          REGISTRY: ${{ steps.infra.outputs.registry }}
+        run: |
+          [[ -s "$RUNNER_TEMP/digests.txt" ]] || { echo "::error::no image digests resolved"; exit 1; }
+          while read -r image digest; do
+            cosign verify \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$REGISTRY/$image@$digest" >/dev/null \
+              || { echo "::error::$image is not signed by this repository"; exit 1; }
+            cosign verify-attestation --type slsaprovenance \
+              --certificate-identity-regexp "^https://github.com/${GITHUB_REPOSITORY}/" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+              "$REGISTRY/$image@$digest" >/dev/null \
+              || { echo "::error::$image has no build provenance"; exit 1; }
+          done < "$RUNNER_TEMP/digests.txt"
 
       - name: Roll out the new images
         run: |
