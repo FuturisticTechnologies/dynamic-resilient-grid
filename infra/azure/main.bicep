@@ -404,6 +404,21 @@ module aml 'modules/machinelearning.bicep' = if (deployMachineLearning) {
   }
 }
 
+// training job guardrails: job events and the 2 hour limit alert (DRG-206)
+module amlAlerts 'modules/aml-alerts.bicep' = if (deployMachineLearning) {
+  name: 'aml-alerts'
+  params: {
+    location: location
+    tags: tags
+    amlWorkspaceName: 'mlw-${baseName}'
+    logWorkspaceId: monitoring.outputs.workspaceId
+    actionGroupId: jobAlerts.outputs.actionGroupId
+  }
+  dependsOn: [
+    aml
+  ]
+}
+
 // ---------------------------------------------------------------------------
 // outputs
 // ---------------------------------------------------------------------------

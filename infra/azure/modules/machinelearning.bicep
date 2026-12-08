@@ -62,6 +62,29 @@ resource cluster 'Microsoft.MachineLearningServices/workspaces/computes@2024-04-
   }
 }
 
+// Low-priority cluster: the default for retraining (DRG-206). Cheaper, but Azure can
+// preempt its nodes, so the submit script moves a job to the dedicated cluster after
+// repeated preemptions.
+resource lowPriorityCluster 'Microsoft.MachineLearningServices/workspaces/computes@2024-04-01' = {
+  parent: workspace
+  name: 'cpu-lowpri'
+  location: location
+  properties: {
+    computeType: 'AmlCompute'
+    properties: {
+      vmSize: computeVmSize
+      vmPriority: 'LowPriority'
+      scaleSettings: {
+        minNodeCount: 0
+        maxNodeCount: computeMaxNodes
+        nodeIdleTimeBeforeScaleDown: 'PT10M'
+      }
+      osType: 'Linux'
+    }
+  }
+}
+
 output workspaceId string = workspace.id
 output workspaceName string = workspace.name
 output computeName string = cluster.name
+output lowPriorityComputeName string = lowPriorityCluster.name
