@@ -1,0 +1,16 @@
+# Review ownership for the DRG repository (DRG-199).
+# Team handles below must exist in the GitHub organisation before these rules apply.
+
+# Scenario parameters need analyst or planning review.
+/configs/                         @FuturisticTechnologies/drg-analysts
+/src/drg/analysis/                @FuturisticTechnologies/drg-analysts
+
+# Gate and pipeline code needs the ML engineer.
+/src/drg/mlops/                   @FuturisticTechnologies/drg-ml-engineers
+/src/drg/models/                  @FuturisticTechnologies/drg-ml-engineers
+/pipelines/                       @FuturisticTechnologies/drg-ml-engineers
+
+# Infrastructure, deploy workflows and scripts need DevOps review.
+/infra/                           @FuturisticTechnologies/drg-devops
+/.github/                         @FuturisticTechnologies/drg-devops
+/scripts/                         @FuturisticTechnologies/drg-devops
