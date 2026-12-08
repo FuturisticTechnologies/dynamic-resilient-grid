@@ -1,0 +1,121 @@
+name: Promote a release to the next environment
+
+# DRG-180: promotes the exact image digest that ran in the source environment. Nothing is
+# rebuilt. The model version is recorded alongside it. Model promotion itself stays in
+# model-deploy.yml, which is gated.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sourceEnvironment:
+        description: Environment the digest was verified in
+        type: choice
+        options: [dev, test]
+        default: test
+      targetEnvironment:
+        description: Environment to promote into
+        type: choice
+        options: [test, prod]
+        default: test
+      imageDigest:
+        description: Digest of the API and dashboard images, for example sha256:abc...
+        type: string
+        required: true
+      modelVersion:
+        description: Champion model version already verified in the source environment (recorded only)
+        type: string
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: promote-${{ inputs.targetEnvironment }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote ${{ inputs.imageDigest }} to ${{ inputs.targetEnvironment }}
+    runs-on: ubuntu-latest
+    # the target environment's protection rules apply: prod needs the DevOps lead's approval
+    environment: ${{ inputs.targetEnvironment }}
+    env:
+      NAME_PREFIX: drg
+      RG: rg-drg-${{ inputs.targetEnvironment }}
+      SRC_RG: rg-drg-${{ inputs.sourceEnvironment }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login (OIDC, environment variables)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Find the source and target registries
+        id: acr
+        run: |
+          set -euo pipefail
+          SRC=$(az acr list -g "$SRC_RG" --query "[?starts_with(name, 'cr${NAME_PREFIX}')].name | [0]" -o tsv)
+          TGT=$(az acr list -g "$RG" --query "[?starts_with(name, 'cr${NAME_PREFIX}')].name | [0]" -o tsv)
+          [[ -n "$SRC" && -n "$TGT" ]] || { echo "::error::registry not found"; exit 1; }
+          echo "src=$SRC" >> "$GITHUB_OUTPUT"
+          echo "tgt=$TGT" >> "$GITHUB_OUTPUT"
+
+      - name: Copy the verified digest into the target registry (no rebuild)
+        run: |
+          set -euo pipefail
+          for image in drg-api drg-dashboard drg-pipeline; do
+            az acr import --name "${{ steps.acr.outputs.tgt }}" \
+              --source "${{ steps.acr.outputs.src }}.azurecr.io/$image@${{ inputs.imageDigest }}" \
+              --image "$image@${{ inputs.imageDigest }}" --force --only-show-errors
+          done
+
+      - name: Point the target apps at the promoted digest
+        run: |
+          set -euo pipefail
+          IMG="${{ steps.acr.outputs.tgt }}.azurecr.io"
+          D="${{ inputs.imageDigest }}"
+          az containerapp update -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" -g "$RG" \
+            --image "$IMG/drg-api@$D" --only-show-errors
+          az containerapp update -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash" -g "$RG" \
+            --image "$IMG/drg-dashboard@$D" --only-show-errors
+          az containerapp job update -n "cj-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-pipeline" -g "$RG" \
+            --image "$IMG/drg-pipeline@$D" --only-show-errors
+
+      - name: Smoke-test the promoted apps
+        id: smoke
+        run: |
+          set -euo pipefail
+          API=$(az containerapp show -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          DASH=$(az containerapp show -n "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash" -g "$RG" \
+            --query properties.configuration.ingress.fqdn -o tsv)
+          bash scripts/smoke_apps.sh "https://$API/health" "https://$DASH/_stcore/health"
+
+      - name: Reactivate the previous revisions if the smoke test fails
+        if: ${{ failure() && steps.smoke.outcome == 'failure' }}
+        run: |
+          for app in "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-api" "ca-${NAME_PREFIX}-${{ inputs.targetEnvironment }}-dash"; do
+            PREV=$(az containerapp revision list -n "$app" -g "$RG" \
+              --query "sort_by([],&properties.createdTime)[-2].name" -o tsv 2>/dev/null || true)
+            [[ -n "$PREV" && "$PREV" != "None" ]] && az containerapp revision activate -n "$app" -g "$RG" --revision "$PREV" --only-show-errors
+          done
+          exit 1
+
+      - name: Record what was promoted
+        if: always()
+        run: |
+          {
+            echo "### Promotion to ${{ inputs.targetEnvironment }}"
+            echo ""
+            echo "| Item | Value |"
+            echo "|---|---|"
+            echo "| Image digest | \`${{ inputs.imageDigest }}\` (not rebuilt) |"
+            echo "| Verified in | ${{ inputs.sourceEnvironment }} |"
+            echo "| Champion model | ${{ inputs.modelVersion }} |"
+            echo "| Result | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

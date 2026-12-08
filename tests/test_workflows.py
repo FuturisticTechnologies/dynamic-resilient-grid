@@ -232,3 +232,15 @@ def test_reproducibility_check_runs_nightly_and_compares_runs(workflows):
     blob = yaml.safe_dump(repro)
     assert "repro_check.py" in blob
     assert repro["jobs"]["repro"]["steps"][-1].get("uses", "").startswith("actions/upload-artifact")
+
+
+def test_promotion_copies_digests_and_never_rebuilds(workflows):
+    promote = workflows["promote-release.yml"]
+    blob = yaml.safe_dump(promote)
+    assert "az acr build" not in blob and "docker build" not in blob, "promotion must not rebuild"
+    assert "@${{ inputs.imageDigest }}" in blob, "promotion must pin images by digest"
+
+
+def test_promotion_uses_the_target_environment_gates(workflows):
+    job = workflows["promote-release.yml"]["jobs"]["promote"]
+    assert job["environment"] == "${{ inputs.targetEnvironment }}"
