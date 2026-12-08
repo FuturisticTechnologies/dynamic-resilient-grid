@@ -54,6 +54,9 @@ param carbonRegionId string = '13'
 @minValue(0)
 param apiMinReplicas int = 0
 
+@description('Email address for nightly job alerts. Empty creates the rules with no receiver.')
+param alertEmail string = ''
+
 @description('Cron expression for the nightly retraining job (UTC).')
 param pipelineCron string = '0 2 * * *'
 
@@ -167,6 +170,20 @@ module apps 'modules/containerapps.bicep' = {
     carbonRegionId: carbonRegionId
     keyVaultName: keyvault.outputs.keyVaultName
     hasOpenWeatherKey: !empty(openWeatherApiKey)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// nightly job alerts: failure, missed run, overrun (DRG-171)
+// ---------------------------------------------------------------------------
+module jobAlerts 'modules/job-alerts.bicep' = {
+  name: 'job-alerts'
+  params: {
+    location: location
+    tags: tags
+    jobName: apps.outputs.pipelineJobName
+    workspaceId: monitoring.outputs.workspaceId
+    alertEmail: alertEmail
   }
 }
 
