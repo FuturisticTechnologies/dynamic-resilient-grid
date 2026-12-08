@@ -345,3 +345,7 @@ the name sooner:
 ```bash
 az keyvault purge --name <vault-name> --location uksouth
 ```
+
+## Governance policy (DRG-194)
+
+Required tags, storage SKU limits and secure transfer are assigned to each `rg-drg-<env>` in audit mode first. See [runbooks/governance-policy.md](runbooks/governance-policy.md) for the rollout and the switch to enforce.

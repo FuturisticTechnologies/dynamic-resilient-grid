@@ -24,6 +24,9 @@ param storageAccountKey string
 
 param fileShareName string
 param apiMinReplicas int = 0
+
+@description('Subnet for VNet integration. Empty keeps the environment on the public network.')
+param infrastructureSubnetId string = ''
 param pipelineCron string = '0 2 * * *'
 param latitude string
 param longitude string
@@ -75,6 +78,10 @@ resource environmentApp 'Microsoft.App/managedEnvironments@2024-03-01' = {
       }
     }
     zoneRedundant: false
+    vnetConfiguration: empty(infrastructureSubnetId) ? null : {
+      infrastructureSubnetId: infrastructureSubnetId
+      internal: false
+    }
   }
 }
 

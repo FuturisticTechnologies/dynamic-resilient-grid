@@ -57,6 +57,11 @@ param apiMinReplicas int = 0
 @description('Email address for nightly job alerts. Empty creates the rules with no receiver.')
 param alertEmail string = ''
 
+@description('Run inside a private network: VNet-integrated apps and private endpoints (DRG-193).')
+param networkIsolation bool = false
+@description('Governance policies: false = audit only, true = deny non-compliant resources (DRG-194).')
+param policyEnforce bool = false
+
 @description('Monthly cost budget for the resource group, in the billing currency.')
 param monthlyBudget int = 150
 
@@ -158,6 +163,57 @@ resource storageRef 'Microsoft.Storage/storageAccounts@2023-05-01' existing = {
   name: storage.outputs.storageAccountName
 }
 
+// ---------------------------------------------------------------------------
+// network isolation: VNet, private endpoints and DNS (DRG-193)
+// ---------------------------------------------------------------------------
+module network 'modules/network.bicep' = if (networkIsolation) {
+  name: 'network'
+  params: {
+    location: location
+    tags: tags
+    baseName: baseName
+  }
+}
+
+module blobEndpoint 'modules/private-endpoint.bicep' = if (networkIsolation) {
+  name: 'pe-storage'
+  params: {
+    location: location
+    tags: tags
+    name: 'pe-${baseName}-blob'
+    targetId: storage.outputs.storageAccountId
+    groupId: 'blob'
+    subnetId: network!.outputs.peSubnetId
+    dnsZoneId: network!.outputs.blobZoneId
+  }
+}
+
+module vaultEndpoint 'modules/private-endpoint.bicep' = if (networkIsolation) {
+  name: 'pe-keyvault'
+  params: {
+    location: location
+    tags: tags
+    name: 'pe-${baseName}-vault'
+    targetId: keyvault.outputs.keyVaultId
+    groupId: 'vault'
+    subnetId: network!.outputs.peSubnetId
+    dnsZoneId: network!.outputs.vaultZoneId
+  }
+}
+
+module registryEndpoint 'modules/private-endpoint.bicep' = if (networkIsolation) {
+  name: 'pe-registry'
+  params: {
+    location: location
+    tags: tags
+    name: 'pe-${baseName}-acr'
+    targetId: registry.outputs.registryId
+    groupId: 'registry'
+    subnetId: network!.outputs.peSubnetId
+    dnsZoneId: network!.outputs.acrZoneId
+  }
+}
+
 module apps 'modules/containerapps.bicep' = {
   name: 'containerapps'
   params: {
@@ -182,6 +238,7 @@ module apps 'modules/containerapps.bicep' = {
     carbonRegionId: carbonRegionId
     keyVaultName: keyvault.outputs.keyVaultName
     hasOpenWeatherKey: !empty(openWeatherApiKey)
+    infrastructureSubnetId: networkIsolation ? network!.outputs.acaSubnetId : ''
   }
 }
 
@@ -208,6 +265,17 @@ module regionPolicy 'modules/policy.bicep' = {
     allowedLocations: [
       'uksouth'
     ]
+  }
+}
+
+// ---------------------------------------------------------------------------
+// governance: required tags, SKU limits, secure storage (DRG-194)
+// ---------------------------------------------------------------------------
+module governance 'modules/governance-policy.bicep' = {
+  name: 'governance-policy'
+  params: {
+    environmentName: environmentName
+    enforce: policyEnforce
   }
 }
 
