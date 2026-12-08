@@ -1,0 +1,74 @@
+name: Non-production out-of-hours scale
+
+on:
+  schedule:
+    - cron: "0 18 * * 1-5"   # scale down after working hours (UTC)
+    - cron: "0 6 * * 1-5"    # scale back up before the working day (UTC)
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Scale the dashboards down or back up now (manual override)
+        type: choice
+        options: [down, up]
+        default: down
+      environment:
+        description: Non-production environment to scale
+        type: choice
+        options: [dev, test]
+        default: dev
+
+permissions:
+  id-token: write
+  contents: read
+
+
+jobs:
+  scale:
+    name: Scale ${{ matrix.env }} dashboards
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.NONPROD_SCALE_ENABLED != 'false' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.environment)) || fromJSON('["dev","test"]') }}
+    environment: ${{ matrix.env }}
+    steps:
+      - name: Refuse production
+        run: |
+          if [[ "${{ matrix.env }}" == "prod" ]]; then
+            echo "::error::the out-of-hours scale never applies to prod"; exit 1
+          fi
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Scale the dashboard
+        env:
+          ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || (github.event.schedule == '0 18 * * 1-5' && 'down' || 'up') }}
+          ENV_NAME: ${{ matrix.env }}
+        run: |
+          RG="rg-drg-$ENV_NAME"
+          APP="ca-drg-$ENV_NAME-dash"
+          # down: idle dashboard scales to zero; up: keep one replica warm for the working day
+          if [[ "$ACTION" == "down" ]]; then MIN=0; else MIN=1; fi
+          az containerapp update -n "$APP" -g "$RG" \
+            --min-replicas "$MIN" --max-replicas 1 --only-show-errors
+
+      - name: Report the replica settings
+        if: ${{ always() }}
+        env:
+          ENV_NAME: ${{ matrix.env }}
+        run: |
+          SCALE=$(az containerapp show -n "ca-drg-$ENV_NAME-dash" -g "rg-drg-$ENV_NAME" \
+            --query properties.template.scale -o json --only-show-errors)
+          {
+            echo "### Non-production scale ($ENV_NAME)"
+            echo ""
+            echo '```json'
+            echo "$SCALE"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
