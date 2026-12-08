@@ -64,6 +64,15 @@ jobs:
                imageTag=${{ steps.tag.outputs.value }} \
             --only-show-errors
 
+      - name: Enable Defender for Cloud plans (subscription scope)
+        run: |
+          az deployment sub create \
+            -n "drg-defender-${{ steps.tag.outputs.value }}" \
+            -l "$AZURE_LOCATION" \
+            -f infra/azure/defender.bicep \
+            -p alertEmail='${{ vars.DRG_ALERT_EMAIL }}' \
+            --only-show-errors
+
       - name: Deploy infrastructure
         id: infra
         run: |

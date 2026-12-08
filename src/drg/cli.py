@@ -192,13 +192,16 @@ def run_all_cmd(
     """Run every stage: ingest -> EDA -> features -> train -> stress -> scenarios -> SHAP."""
     from drg.pipeline import run_all
 
-    report = run_all(
-        config,
-        force=force,
-        skip_explain=not explain_stage,
-        skip_lstm=not lstm,
-        allow_network=not offline,
-    )
+    from drg.publish import run_lock
+
+    with run_lock(load_config(config).paths.report_dir):
+        report = run_all(
+            config,
+            force=force,
+            skip_explain=not explain_stage,
+            skip_lstm=not lstm,
+            allow_network=not offline,
+        )
     console.print(f"[green]pipeline complete in {report['duration_s']:.1f}s[/]")
     console.print(f"report -> {load_config(config).paths.report_dir / 'run_report.json'}")
 
