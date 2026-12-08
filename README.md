@@ -429,6 +429,9 @@ seasonal/diurnal climatology rather than pretending to have measurements.
 ./scripts/deploy_azure.sh -g rg-drg-dev -l uksouth
 ```
 
+End-of-project steps (handover to a new owner, or decommissioning with sign-off) are in
+[`docs/runbooks/handover-and-decommission.md`](docs/runbooks/handover-and-decommission.md).
+
 Provisions, via [`infra/azure/main.bicep`](infra/azure/main.bicep):
 
 | Resource | Role |
