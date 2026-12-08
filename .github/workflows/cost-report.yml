@@ -1,0 +1,52 @@
+name: Monthly cost report
+
+# Runs on the first day of each month and summarises last month's cost for prod (NFR-12).
+
+on:
+  schedule:
+    - cron: "0 8 1 * *"          # 08:00 UTC on the 1st
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to report on
+        type: choice
+        options: [dev, test, prod]
+        default: prod
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  report:
+    name: Cost summary
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'prod' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Summarise last month
+        run: |
+          START=$(date -u -d "$(date -u +%Y-%m-01) -1 month" +%Y-%m-%d)
+          END=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m-%d)
+          python scripts/cost_report.py \
+            --resource-group "rg-drg-${{ inputs.environment || 'prod' }}" \
+            --start "$START" --end "$END" --out cost_report.md
+          cat cost_report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cost-report
+          path: cost_report.md
+          retention-days: 400
