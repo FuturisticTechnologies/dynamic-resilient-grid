@@ -49,3 +49,18 @@ def test_nightly_job_has_failure_missed_and_overrun_alerts():
     for rule in ("jobFailed", "jobMissed", "jobOverrun"):
         assert f"resource {rule} 'Microsoft.Insights/scheduledQueryRules" in alerts, rule
     assert "ago(1h)" in alerts, "overrun threshold must be one hour"
+
+
+def test_app_alerts_cover_5xx_503_and_data_quality():
+    alerts = _read("app-alerts.bicep")
+    for rule in ("server5xx", "server503", "dataQuality"):
+        assert f"resource {rule} 'Microsoft.Insights/scheduledQueryRules" in alerts, rule
+
+
+def test_workbook_is_valid_json_with_the_required_tiles():
+    import json
+
+    workbook = json.loads(_read("workbook.json"))
+    titles = " ".join(str(item.get("content", {})) for item in workbook["items"])
+    for tile in ("API latency", "cold start", "Nightly job", "Endpoint health"):
+        assert tile.lower() in titles.lower(), tile

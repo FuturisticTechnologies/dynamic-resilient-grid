@@ -206,6 +206,28 @@ module regionPolicy 'modules/policy.bicep' = {
 }
 
 // ---------------------------------------------------------------------------
+// app alerts and the operations workbook (DRG-175)
+// ---------------------------------------------------------------------------
+module appAlerts 'modules/app-alerts.bicep' = {
+  name: 'app-alerts'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    actionGroupId: jobAlerts.outputs.actionGroupId
+  }
+}
+
+module workbook 'modules/workbook-deploy.bicep' = {
+  name: 'operations-workbook'
+  params: {
+    location: location
+    tags: tags
+    appInsightsId: monitoring.outputs.appInsightsId
+  }
+}
+
+// ---------------------------------------------------------------------------
 // managed training (optional)
 // ---------------------------------------------------------------------------
 module aml 'modules/machinelearning.bicep' = if (deployMachineLearning) {
