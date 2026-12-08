@@ -73,3 +73,4 @@ jobs:
             echo "Resource group: $AZURE_RESOURCE_GROUP"
             echo "Result posted as a PR comment."
           } >> "$GITHUB_STEP_SUMMARY"
+          
