@@ -350,10 +350,6 @@ az keyvault purge --name <vault-name> --location uksouth
 
 Required tags, storage SKU limits and secure transfer are assigned to each `rg-drg-<env>` in audit mode first. See [runbooks/governance-policy.md](runbooks/governance-policy.md) for the rollout and the switch to enforce.
 
-## Defender for Cloud (DRG-195)
 
-Standard-tier plans and alert contacts are described in [runbooks/defender-for-cloud.md](runbooks/defender-for-cloud.md).
 
-## Repository security (DRG-199)
 
-Code owners, secret scanning and workflow restrictions are described in [runbooks/repository-security.md](runbooks/repository-security.md).
