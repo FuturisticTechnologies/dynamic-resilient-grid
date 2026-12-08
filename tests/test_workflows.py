@@ -224,3 +224,11 @@ def test_sample_request_is_committed_for_the_smoke_test():
     assert sample.exists(), "the smoke test invokes the endpoint with this file"
     payload = yaml.safe_load(sample.read_text(encoding="utf-8"))
     assert payload["records"], "sample request must contain at least one record"
+
+
+def test_reproducibility_check_runs_nightly_and_compares_runs(workflows):
+    repro = workflows["repro.yml"]
+    assert repro[ON_KEY]["schedule"], "reproducibility check must run on a schedule"
+    blob = yaml.safe_dump(repro)
+    assert "repro_check.py" in blob
+    assert repro["jobs"]["repro"]["steps"][-1].get("uses", "").startswith("actions/upload-artifact")
