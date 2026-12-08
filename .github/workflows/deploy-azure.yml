@@ -46,6 +46,10 @@ jobs:
         id: tag
         run: echo "value=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
 
+      - name: Read the application version
+        id: version
+        run: echo "value=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+
       - name: Ensure resource group
         run: |
           az group create -n "$AZURE_RESOURCE_GROUP" -l "$AZURE_LOCATION" --only-show-errors
@@ -87,8 +91,45 @@ jobs:
             az acr build \
               --registry "${{ steps.infra.outputs.registryName }}" \
               --image "$image:${{ steps.tag.outputs.value }}" \
+              --image "$image:v${{ steps.version.outputs.value }}" \
               --image "$image:latest" \
               --file "$file" . --only-show-errors
+          done
+
+      - name: Scan drg-api for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-api:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
+      - name: Scan drg-dashboard for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-dashboard:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
+      - name: Scan drg-pipeline for Critical and High vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.infra.outputs.registry }}/drg-pipeline:${{ steps.tag.outputs.value }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          exit-code: "1"
+
+      - name: Check the images run as non-root (uid 10001)
+        run: |
+          az acr login --name "${{ steps.infra.outputs.registryName }}"
+          for image in drg-api drg-dashboard drg-pipeline; do
+            uid=$(docker run --rm --entrypoint id \
+              "${{ steps.infra.outputs.registry }}/$image:${{ steps.tag.outputs.value }}" -u)
+            [[ "$uid" == "10001" ]] || { echo "::error::$image runs as uid $uid"; exit 1; }
           done
 
       - name: Roll out the new images
