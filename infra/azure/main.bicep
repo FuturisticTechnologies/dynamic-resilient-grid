@@ -453,6 +453,7 @@ output apiUrl string = 'https://${frontDoor.outputs.endpointHostName}'
 output dashboardUrl string = 'https://${frontDoor.outputs.endpointHostName}'
 output containerRegistry string = registry.outputs.loginServer
 output storageAccount string = storage.outputs.storageAccountName
+output artifactShare string = storage.outputs.fileShareName
 output keyVault string = keyvault.outputs.keyVaultName
 output managedIdentityClientId string = identity.properties.clientId
 output appInsightsConnectionString string = monitoring.outputs.connectionString

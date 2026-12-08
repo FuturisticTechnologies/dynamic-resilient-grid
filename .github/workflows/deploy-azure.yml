@@ -90,6 +90,10 @@ jobs:
             --query properties.outputs.containerRegistry.value -o tsv)
           echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
           echo "registryName=${REGISTRY%%.*}" >> "$GITHUB_OUTPUT"
+          for out in storageAccount artifactShare; do
+            value=$(az deployment group show -g "$AZURE_RESOURCE_GROUP"               -n "drg-${{ steps.tag.outputs.value }}"               --query "properties.outputs.$out.value" -o tsv)
+            echo "$out=$value" >> "$GITHUB_OUTPUT"
+          done
 
       - name: Build images in ACR Tasks
         run: |
@@ -194,7 +198,24 @@ jobs:
               || { echo "::error::$image has no build provenance"; exit 1; }
           done < "$RUNNER_TEMP/digests.txt"
 
+      - name: Set up Python for the data status file
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Show planned maintenance on the dashboard
+        if: success()
+        env:
+          SA: ${{ steps.infra.outputs.storageAccount }}
+          SHARE: ${{ steps.infra.outputs.artifactShare }}
+          STATE: maintenance
+          MESSAGE: rolling out the release
+        run: |
+          PYTHONPATH=src python scripts/write_status.py --state "$STATE" --message "$MESSAGE" --path status.json
+          az storage file upload --account-name "$SA" --share-name "$SHARE"             --source status.json --path artifacts/reports/status.json             --auth-mode login --only-show-errors
+
       - name: Roll out the new images
+        id: rollout
         run: |
           az deployment group create \
             -g "$AZURE_RESOURCE_GROUP" \
@@ -223,6 +244,17 @@ jobs:
             --query properties.outputs.dashboardUrl.value -o tsv)
           bash scripts/smoke_apps.sh "$API/health" "$DASH/_stcore/health"
 
+      - name: Clear the maintenance banner after a passing smoke test
+        if: ${{ steps.smoke.outcome == 'success' }}
+        env:
+          SA: ${{ steps.infra.outputs.storageAccount }}
+          SHARE: ${{ steps.infra.outputs.artifactShare }}
+          STATE: ok
+          MESSAGE: release live
+        run: |
+          PYTHONPATH=src python scripts/write_status.py --state "$STATE" --message "$MESSAGE" --path status.json
+          az storage file upload --account-name "$SA" --share-name "$SHARE"             --source status.json --path artifacts/reports/status.json             --auth-mode login --only-show-errors
+
       - name: Roll back to the previous revision when the smoke test fails
         if: ${{ failure() && steps.smoke.outcome == 'failure' }}
         run: |
@@ -237,6 +269,17 @@ jobs:
             fi
           done
           exit 1
+
+      - name: Show the failed rollout on the dashboard
+        if: ${{ always() && (steps.rollout.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+        env:
+          SA: ${{ steps.infra.outputs.storageAccount }}
+          SHARE: ${{ steps.infra.outputs.artifactShare }}
+          STATE: failed
+          MESSAGE: release failed; showing the last good data
+        run: |
+          PYTHONPATH=src python scripts/write_status.py --state "$STATE" --message "$MESSAGE" --path status.json
+          az storage file upload --account-name "$SA" --share-name "$SHARE"             --source status.json --path artifacts/reports/status.json             --auth-mode login --only-show-errors
 
       - name: Summary
         if: always()

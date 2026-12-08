@@ -45,6 +45,7 @@ from drg.analysis.parameter_audit import (  # noqa: E402
 )
 from drg.analysis.studio import adoption_levels, studio_readout  # noqa: E402
 from drg.config import load_config  # noqa: E402
+from drg.dashboard.banner import banner_for  # noqa: E402
 from drg.dashboard.definitions import (  # noqa: E402
     STRESS_STATEMENT,
     WORDING_STATUS,
@@ -72,6 +73,7 @@ from drg.streaming import (  # noqa: E402
     ReplaySession,
     StreamingReplayEngine,
 )
+from drg.status import STATUS_FILE, read_status  # noqa: E402
 from drg.stress.detection import (  # noqa: E402
     compute_thresholds,
     detect_stress,
@@ -219,6 +221,9 @@ threshold = thresholds[site].primary_kwh if site in thresholds else float("nan")
 flagged_hist = detect_stress(site_demand, thresholds)
 
 st.title("Dynamic Resilient Grid")
+# data-freshness banner: icon and words, not colour alone (DRG-211)
+_level, _icon, _text = banner_for(read_status(get_cfg().paths.report_dir / STATUS_FILE))
+getattr(st, _level)(_text, icon=_icon)
 st.caption(
     f"{site} · "
     f"{int(site_demand.get('n_households_registered', site_demand['n_households']).max())} households · "

@@ -34,6 +34,7 @@ from drg.config import get_config
 from drg.data.external_apis import fetch_context_snapshot
 from drg.models.registry import ModelBundle, load_best
 from drg.simulation.electrification import EVConfig, HeatPumpConfig, apply_scenario
+from drg.status import STATUS_FILE, read_status
 from drg.streaming.replay import StreamingReplayEngine
 from drg.stress.detection import (
     StressThresholds,
@@ -182,11 +183,16 @@ class ScenarioResponse(BaseModel):
 # ===========================================================================
 @app.get("/health")
 def health() -> dict[str, Any]:
+    """Liveness plus data freshness: the same refresh time the dashboard banner shows (DRG-211)."""
+    freshness = read_status(cfg.paths.report_dir / STATUS_FILE)
     return {
         "status": "ok",
         "version": __version__,
         "data_ready": cfg.paths.neighbourhood_demand.exists(),
         "model_ready": any(cfg.paths.model_dir.glob("*.joblib")),
+        "data_state": freshness.state if freshness else "unknown",
+        "last_successful_refresh": freshness.last_successful_refresh if freshness else None,
+        "freshness": freshness.to_dict() if freshness else None,
     }
 
 
