@@ -188,6 +188,7 @@ def run_all_cmd(
     offline: bool = typer.Option(False, help="Do not call external APIs"),
     lstm: bool = typer.Option(True, "--lstm/--no-lstm"),
     explain_stage: bool = typer.Option(True, "--explain/--no-explain"),
+    resume: bool = typer.Option(False, "--resume", help="Reuse stages that finished under the same config"),
 ) -> None:
     """Run every stage: ingest -> EDA -> features -> train -> stress -> scenarios -> SHAP."""
     from drg.pipeline import run_all
@@ -201,6 +202,7 @@ def run_all_cmd(
             skip_explain=not explain_stage,
             skip_lstm=not lstm,
             allow_network=not offline,
+            resume=resume,
         )
     console.print(f"[green]pipeline complete in {report['duration_s']:.1f}s[/]")
     console.print(f"report -> {load_config(config).paths.report_dir / 'run_report.json'}")

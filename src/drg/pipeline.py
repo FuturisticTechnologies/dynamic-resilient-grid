@@ -34,6 +34,7 @@ from drg.analysis.sensitivity import (
     summarise_amplification,
 )
 from drg.analysis.weather_response import WeatherResponseError, heat_pump_weather_response
+from drg.checkpoints import StageCheckpoints, config_fingerprint
 from drg.config import Config, load_config
 from drg.data.assignment import assignment_report
 from drg.data.external_apis import build_carbon_intensity_series, build_temperature_series
@@ -432,23 +433,33 @@ def run_all(
     skip_explain: bool = False,
     skip_lstm: bool = False,
     allow_network: bool = True,
+    resume: bool = False,
 ) -> dict[str, Any]:
-    """Run every stage end to end and return a consolidated run report."""
+    """Run every stage end to end and return a consolidated run report.
+
+    With ``resume=True`` the stages that finished under the same configuration
+    are reused from their checkpoints, so a retry starts at the stage that failed.
+    """
     cfg = load_config(config_path)
     started = pd.Timestamp.utcnow()
+    ckpt = StageCheckpoints(
+        cfg.paths.report_dir / "checkpoints",
+        config_fingerprint(cfg.raw, cfg.equipment),
+        resume=resume,
+    )
 
-    demand = stage_ingest(cfg, force=force, allow_network=allow_network)
-    eda = stage_eda(cfg, demand)
-    features = stage_features(cfg, force=force)
-    training = stage_train(cfg, features, train_lstm=not skip_lstm)
-    stress = stage_stress(cfg, demand)
-    grid, headline, _ = stage_scenarios(cfg, demand, stress.thresholds)
-    weather_response = stage_heat_pump_weather(cfg)
+    demand = ckpt.run("ingest", lambda: stage_ingest(cfg, force=force, allow_network=allow_network))
+    eda = ckpt.run("eda", lambda: stage_eda(cfg, demand))
+    features = ckpt.run("features", lambda: stage_features(cfg, force=force))
+    training = ckpt.run("train", lambda: stage_train(cfg, features, train_lstm=not skip_lstm))
+    stress = ckpt.run("stress", lambda: stage_stress(cfg, demand))
+    grid, headline, _ = ckpt.run("scenarios", lambda: stage_scenarios(cfg, demand, stress.thresholds))
+    weather_response = ckpt.run("heat_pump_weather", lambda: stage_heat_pump_weather(cfg))
 
     explain: dict[str, Any] = {}
     if not skip_explain:
         try:
-            explain = stage_explain(cfg, training.best, features)
+            explain = ckpt.run("explain", lambda: stage_explain(cfg, training.best, features))
         except Exception as exc:  # pragma: no cover
             log.warning("explainability stage failed: %s", exc)
 
@@ -483,6 +494,7 @@ def run_all(
         "equipment_profile": cfg.equipment,
         "heat_pump_weather_response": weather_response,
         "explainability": explain,
+        "stages": {"reused": ckpt.reused, "rerun": ckpt.rerun},
     }
     path = cfg.paths.report_dir / "run_report.json"
     path.write_text(json.dumps(report, indent=2, default=str), encoding="utf-8")
