@@ -24,6 +24,7 @@ from drg.analysis.parameter_audit import (
     audit_warnings,
     load_planning_ranges,
 )
+
 from drg.analysis.scenarios import define_scenarios, run_scenario_sweep, sweep_report
 from drg.analysis.sensitivity import (
     adoption_dominance,
@@ -240,6 +241,28 @@ def stage_heat_pump_weather(cfg: Config) -> dict[str, Any]:
         for failure in result["failures"]:
             log.warning("heat-pump weather response: %s", failure)
     return {"status": "ok", **result}
+def stage_scenario_report(
+    cfg: Config,
+    grid: pd.DataFrame,
+    window: pd.DataFrame,
+    ev_cfg: EVConfig,
+    hp_cfg: HeatPumpConfig,
+) -> ScenarioArtefacts:
+    """Write the scenario reporting artefacts (DRG-84) to ``artifacts/``.
+
+    The load-shape overlay re-runs the adoption ladder (the diagonal of the
+    grid) with the grid's own seed, so the profiles are the same draws the
+    grid scored.
+    """
+    frames: dict[str, pd.DataFrame] = {}
+    for ev, hp in ladder(grid):
+        if ev == 0 and hp == 0:
+            continue
+        label = f"EV {int(round(ev * 100))}% + HP {int(round(hp * 100))}%"
+        frames[label] = apply_scenario(
+            window, ev, hp, ev_config=ev_cfg, hp_config=hp_cfg, seed=cfg.seed, runs=1
+        ).frame
+    return write_scenario_report(grid, frames, cfg.paths.figure_dir, cfg.paths.report_dir)
 
 
 def stage_scenarios(
@@ -300,6 +323,13 @@ def stage_scenarios(
     }
     for line in headline["parameter_audit"]["warnings"]:
         log.warning("planning range: %s", line)
+    artefacts = stage_scenario_report(cfg, grid, window, ev_cfg, hp_cfg)
+    headline["report_artefacts"] = {
+        "summary": str(artefacts.summary),
+        "manifest": str(artefacts.manifest),
+        "figures": [str(p) for p in artefacts.figures.values()],
+        "tables": [str(p) for p in artefacts.tables.values()],
+    }
 
     # five named scenarios from base to high adoption, one row each (DRG-81)
     ladder = define_scenarios(
@@ -493,6 +523,7 @@ def run_all(
         "electrification": headline,
         "equipment_profile": cfg.equipment,
         "heat_pump_weather_response": weather_response,
+        "scenario_artefacts": headline.get("report_artefacts", {}),
         "explainability": explain,
         "stages": {"reused": ckpt.reused, "rerun": ckpt.rerun},
     }
