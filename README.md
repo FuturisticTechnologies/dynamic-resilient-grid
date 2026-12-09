@@ -132,6 +132,11 @@ demand of **1.20 kW per EV** and **1.30 kW per heat pump**, and **5.3 kWh per ca
 (≈1,900 kWh/year, consistent with average UK car mileage). These are printed in every scenario
 summary so the numbers can be audited rather than taken on trust.
 
+The scenario table above regenerates from every `run-all`: the five named scenarios
+(`electrification.scenarios.names` in `configs/config.yaml`) are written to
+`artifacts/reports/scenario_sweep.parquet` and to the `electrification.scenario_sweep` block of
+`run_report.json`, one summary line per scenario with its ADMD.
+
 **Top SHAP drivers** — globally and, separately, during stress periods:
 
 | Rank | All periods | Stress periods only |
@@ -184,6 +189,25 @@ widens), and the evening share of the added energy.
 The loader reads in chunks, resolves the published column spellings case-insensitively, folds
 households into fixed-size low-voltage groups by a stable hash of the meter id, and aggregates each
 chunk immediately — so memory stays proportional to the chunk, not the dataset.
+
+**Neighbourhood aggregation and partial households.** A first pass reads only the meter ids and
+assigns `n_neighbourhoods` groups of `households_per_neighbourhood` meters (4 x 120 by default),
+ordered by a stable hash so reruns give the same groups. Meters drop out, so a raw total built from
+a varying household count is not comparable over time. Every half-hourly row therefore keeps:
+
+| column | meaning |
+|---|---|
+| `n_households` | households whose meter reported in that half-hour |
+| `n_households_registered` | households assigned to the neighbourhood |
+| `household_coverage` | `n_households / n_households_registered` |
+| `demand_observed_kwh` | raw sum over the reporting households |
+| `demand_per_household_kwh` | observed sum / reporting households, for comparing sites of different sizes |
+| `demand_kwh` | per-household demand x registered households: the comparable series used downstream |
+| `is_imputed` | demand was interpolated across a short gap during cleaning |
+
+Half-hours below `data.min_household_coverage` (default 0.5) are treated as gaps, not as a fall in
+demand. The synthetic fallback simulates meter dropouts and multi-day outages and produces the same
+columns.
 
 ### Without it
 
@@ -340,6 +364,23 @@ electrification:
 neighbourhood boundary; splits are chronological (train → validation → test by wall-clock time);
 rolling-origin cross-validation always trains on the past. Tests assert each of these.
 
+**Train, validation and test windows.** The windows are fixed once, in `configs/config.yaml`
+(`models.train_start`, `models.val_size_days`, `models.test_size_days`, `models.min_train_days`),
+and the training harness applies the same windows to every model:
+
+| Window | Span | Used for |
+|---|---|---|
+| train | first usable half-hour (after the lag warm-up) → validation | fitting |
+| validation | `val_size_days` (30) before the test window | early stopping and champion selection |
+| test | final `test_size_days` (60) = 2,880 half-hours per site | final reporting only |
+
+Windows are half-open, so no half-hour falls in two of them. If the series is too short or a
+window comes out empty, training stops with an error instead of borrowing rows from the
+neighbouring window. The champion is chosen on validation RMSE; test metrics are reported but play
+no part in fitting or selection. The resolved dates are written to `artifacts/reports/split_windows.json`,
+to `model_metrics.json` and to each model bundle, and later stages (SHAP explanations) read them back
+instead of working out their own cutoff.
+
 **Stress is statistical, not physical.** No transformer ratings are published with the Low Carbon
 London data, so stress is the 95th percentile of each site's own history (with mean + 2σ as a
 sensitivity check). Thresholds are estimated on the baseline window and then **held fixed**, so a
@@ -348,8 +389,14 @@ scenario that raises demand raises measured stress instead of moving the goalpos
 **Electrification is bottom-up.** Each adopting household is simulated individually — EV plug-in
 day, start time inside the evening window, session length, with partial half-hour overlap accounted
 for analytically; heat-pump electrical input driven by heating degrees, shaped by occupancy and
-capped at the unit rating. Diversity factors are applied to the aggregate, and the whole simulation
-repeats `monte_carlo_runs` times.
+capped at the unit rating, with a household-specific schedule offset and independent thermostat
+cycling. EV and heat-pump load is **superimposed per household at half-hourly resolution and
+aggregated to the neighbourhood once, at the end**, so the time offsets between households survive
+into the combined peak. Every scenario reports the EV-only and heat-pump-only peaks of the same
+draws and the `diversity_gain_pp` between their sum and the combined peak, and a scenario stops with
+`DiversityError` if the combined EV + heat-pump peak is not strictly below the sum of the two
+individual peaks (`electrification.check_diversity`). The whole simulation repeats
+`monte_carlo_runs` times.
 
 **Train/serve parity.** The streaming engine and the API rebuild features with the same functions
 used offline, and reuse the same cached carbon-intensity series, so the online design matrix
