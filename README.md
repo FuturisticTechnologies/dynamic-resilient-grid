@@ -58,6 +58,10 @@ it is a scenario-based resilience assessment tool for electrification planning.
 
 ## Quick start
 
+The quickest route is the dev container: open the repo in VS Code or Codespaces and it
+builds the synthetic data and runs the tests on first start. See
+`docs/runbooks/dev-container.md`. The manual steps are below.
+
 Requires Python 3.10–3.12.
 
 ```bash
@@ -209,6 +213,18 @@ Half-hours below `data.min_household_coverage` (default 0.5) are treated as gaps
 demand. The synthetic fallback simulates meter dropouts and multi-day outages and produces the same
 columns.
 
+Cleaning rules (DRG-143), configured under `data.quality` and written to
+`artifacts/reports/data_quality.json` and to `data_quality` in `run_report.json`:
+
+* a calendar day with fewer than 39 of its 48 half-hours present (`min_coverage: 0.8`) is excluded
+  in full. Presence is counted before any repair.
+* readings more than `outlier_mad_threshold` (3.5) x MAD from the neighbourhood median are set to
+  missing and repaired like any other gap. They are never clipped.
+* a run of at most `max_gap_periods` (6, i.e. 3 hours) missing half-hours is interpolated. Longer
+  runs stay missing and are dropped (DRG-37).
+* the report gives days excluded, readings flagged, gaps filled and readings left missing, per
+  neighbourhood.
+
 ### Without it
 
 `data.synthetic.enabled: true` (the default) generates a calibrated fallback: bimodal weekday load
@@ -266,14 +282,14 @@ python -m drg.cli --help
 
   ingest        Load smart-meter data and the weather / carbon context series
   eda           Load curves, seasonality, peak patterns  -> artifacts/figures
-  features      Build the engineered feature table
+  features      Materialise the model-ready dataset (per-site, split-labelled, cached by config hash)
   train         Train and evaluate the forecasting model ladder
   stress        Detect statistical stress periods and summarise them
   scenarios     Run the EV / heat-pump adoption grid and sensitivity analysis,
                 and write the scenario figures and tables
   explain       SHAP explainability for the champion model
   run-all       Every stage, end to end, into artifacts/reports/run_report.json
-  replay        Replay historical demand as a live feed with stress alerts
+  replay        Replay historical demand (not a live feed) with forecasts and operator alarms
   context       Fetch the live weather and carbon-intensity snapshot
   serve         Start the FastAPI decision-support service
   dashboard     Launch the Streamlit dashboard
@@ -316,7 +332,7 @@ curl -X POST localhost:8000/scenario \
 python -m drg.cli dashboard        # http://localhost:8501
 ```
 
-Five panels: **Live & forecast** (streaming replay, rolling forecast, severity badge, headroom),
+Five panels: **Replay (historical)** (the operational view, below),
 **Stress profile** (diurnal and seasonal stress concentration, event log), **Scenario studio**
 (adoption sliders, stacked component profile, worst modelled day), **Sensitivity** (peak
 amplification heat map, escalation curves), **Explainability** (SHAP global vs stress-period
@@ -325,6 +341,23 @@ drivers).
 Charts follow a validated colour system: a fixed categorical order checked for colour-vision
 deficiency separation, one blue ramp for magnitude, a reserved status palette that always ships
 with an icon and a label, single y-axes throughout, and a data table beside every chart.
+
+**Replay page.** The operational view replays a historical window at accelerated speed:
+
+- **controls**: play / pause, step one half-hour, +1 day, reset, replay speed (60x to 7,200x;
+  default `streaming.speed_factor`) and jump to a historical date;
+- **labelled as a replay everywhere**: a "HISTORICAL REPLAY - not a live feed" banner with the
+  data source, period and speed; a sidebar notice; the tab name; a "replay clock" marker on the
+  chart. Every time shown is the replayed historical timestamp, never wall-clock time;
+- **live-updating view**: measured vs one-step forecast against the stress threshold, the stress
+  state, headroom, and **why this forecast** — the top feature contributions to the current
+  forecast (TreeSHAP for XGBoost, coefficient x value for linear models);
+- **operator alarms**: alarms are raised once, escalated when severity rises, acknowledged by the
+  operator and cleared when demand falls back, with pre-emptive forecast alarms superseded by
+  measured stress. New alarms pop up as toasts, and the full event log is one click away.
+
+The same session drives `python -m drg.cli replay --speed 1800 --realtime --explain`, which also
+writes `replay_log.parquet` and `replay_alarms.csv`.
 
 ---
 
@@ -387,16 +420,11 @@ sensitivity check). Thresholds are estimated on the baseline window and then **h
 scenario that raises demand raises measured stress instead of moving the goalposts with it.
 
 **Electrification is bottom-up.** Each adopting household is simulated individually — EV plug-in
-day, start time inside the evening window, session length, with partial half-hour overlap accounted
-for analytically; heat-pump electrical input driven by heating degrees, shaped by occupancy and
-capped at the unit rating, with a household-specific schedule offset and independent thermostat
-cycling. EV and heat-pump load is **superimposed per household at half-hourly resolution and
-aggregated to the neighbourhood once, at the end**, so the time offsets between households survive
-into the combined peak. Every scenario reports the EV-only and heat-pump-only peaks of the same
-draws and the `diversity_gain_pp` between their sum and the combined peak, and a scenario stops with
-`DiversityError` if the combined EV + heat-pump peak is not strictly below the sum of the two
-individual peaks (`electrification.check_diversity`). The whole simulation repeats
-`monte_carlo_runs` times.
+day, arrival time drawn from an evening-peaked distribution, session energy from annual mileage and
+duration = energy ÷ charger power (so charger power moves the peak and ADMD, not the daily energy),
+with partial half-hour overlap accounted for analytically; heat-pump electrical input driven by heating degrees, shaped by occupancy and
+capped at the unit rating. Diversity factors are applied to the aggregate, and the whole simulation
+repeats `monte_carlo_runs` times.
 
 **Train/serve parity.** The streaming engine and the API rebuild features with the same functions
 used offline, and reuse the same cached carbon-intensity series, so the online design matrix
@@ -416,6 +444,9 @@ seasonal/diurnal climatology rather than pretending to have measurements.
 ```bash
 ./scripts/deploy_azure.sh -g rg-drg-dev -l uksouth
 ```
+
+End-of-project steps (handover to a new owner, or decommissioning with sign-off) are in
+[`docs/runbooks/handover-and-decommission.md`](docs/runbooks/handover-and-decommission.md).
 
 Provisions, via [`infra/azure/main.bicep`](infra/azure/main.bicep):
 

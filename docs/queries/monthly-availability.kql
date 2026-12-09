@@ -1,0 +1,6 @@
+// Monthly availability per environment (DRG-197). Run in the Log Analytics workspace of rg-drg-<env>.
+AppAvailabilityResults
+| where TimeGenerated > startofmonth(now(), -1)
+| summarize Checks = count(), Passed = countif(Success == true) by TestName, bin(TimeGenerated, 30d)
+| extend AvailabilityPct = round(100.0 * Passed / Checks, 3)
+| order by TestName asc

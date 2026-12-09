@@ -1,0 +1,31 @@
+# ===========================================================================
+# Equipment profile (DRG-150)
+# ===========================================================================
+# The charger, plug-in and heat-pump assumptions for a scenario, in one place.
+# configs/config.yaml points at this file via electrification.equipment_profile.
+# Values are checked on load (see drg.simulation.equipment_profile); a bad value
+# stops the run with the field name in the error.
+#
+# The values below match the earlier defaults, so results are unchanged. The
+# COP curve is flat at the calibrated seasonal COP of 3.0, which means the heat
+# pump draw is not adjusted for outdoor temperature. Replace it with
+# manufacturer data to make the heat-pump response temperature-dependent.
+name: uk-typical-2026
+
+ev:
+  charger_kw: 7.0                 # home charger rating
+  window_start_hour: 15.0         # plug-in window (hours of the day)
+  window_end_hour: 23.5
+  weekday_charge_probability: 0.32  # chance of plugging in on a given day
+  weekend_charge_probability: 0.24
+
+heat_pump:
+  rated_kw: 2.5                   # electrical input at design condition
+  cop_reference: 3.0              # COP the kW-per-degree calibration assumes
+  # [outdoor temperature (deg C), COP] points, temperatures strictly increasing.
+  # The electrical draw scales by cop_reference / COP(temperature).
+  cop_curve:
+    - [-10.0, 3.0]
+    - [0.0, 3.0]
+    - [7.0, 3.0]
+    - [15.0, 3.0]

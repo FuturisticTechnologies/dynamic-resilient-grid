@@ -28,10 +28,23 @@ data:
     tariff: stdorToU
     timestamp: DateTime
     energy_kwh: "KWH/hh (per half hour) "
+  # Data source (DRG-178). "synthetic" is the default and the only option in CI.
+  # "licensed" reads the LCL extract in place through the managed identity.
+  source: synthetic
+  licensed:
+    path: ""                 # set with DRG_LICENSED_PATH, never committed
+    chunk_size: 500000       # rows per read, so peak memory stays under 8 GB
+    memory_limit_gb: 8
+    write_aggregates_only: true
+
   # Neighbourhood construction: households are grouped into synthetic
   # low-voltage feeder groups of this size.
   households_per_neighbourhood: 120
   n_neighbourhoods: 4
+  # Deterministic assignment (DRG-144): rank = BLAKE2b(salt | household id).
+  # Changing the salt, group size or group count changes the config hash
+  # written beside the assignment table in data/interim.
+  assignment_salt: "drg-neighbourhood-v1"
   # Partial households: a half-hour where fewer than this share of a
   # neighbourhood's registered households reported is treated as a gap rather
   # than as a drop in demand (DRG-29).
@@ -43,10 +56,11 @@ data:
     end: "2014-02-28"
     n_neighbourhoods: 4
     households_per_neighbourhood: 120
-  quality:
-    max_gap_periods: 6          # forward-fill gaps up to 3 hours
-    outlier_z: 6.0              # robust z-score clip
-    min_coverage: 0.8           # drop days with < 80% of 48 periods
+  quality:                       # DRG-143 cleaning rules (recorded in run_report.json)
+    expected_periods_per_day: 48 # half-hours in a day
+    min_coverage: 0.8            # exclude a whole day with < 80% of its readings present (39 of 48)
+    max_gap_periods: 6           # interpolate runs of up to 6 missing half-hours (3 h); longer runs stay missing (DRG-37)
+    outlier_mad_threshold: 3.5   # flag readings > 3.5 x MAD from the median; flagged readings become missing, never clipped
 
 external:
   latitude: 51.5072
@@ -55,6 +69,10 @@ external:
   use_weather: true
   use_carbon_intensity: true
   cache_hours: 6
+  # live context panel (DRG-154): refetch interval, and the age after which a
+  # retrieved value is labelled stale
+  context_cache_minutes: 15
+  stale_after_minutes: 60
 
 features:
   target: demand_kwh
@@ -107,25 +125,43 @@ stress:
   primary_percentile: 95
   sensitivity_sigma: 2.0
   min_event_periods: 2           # >= 1 hour to count as a stress event
+  # Severity bands (DRG-153): "elevated" starts at this share of the P95
+  # threshold; "stress" is at or above the threshold itself.
+  severity:
+    elevated_ratio: 0.85
 
 electrification:
+  # Equipment values (charger, plug-in window and frequency, heat-pump rating
+  # and COP curve) are read from this file and checked on load (DRG-150).
+  equipment_profile: configs/equipment_profile.yaml
   ev:
-    charger_kw: 7.0
-    window_start_hour: 17
-    window_end_hour: 22
-    min_duration_h: 2.0
-    max_duration_h: 4.0
-    # Probability that an adopting household plugs in on a given day. A 2-4 h
-    # session at 7 kW delivers 14-28 kWh, i.e. a near-full charge, so daily
-    # plug-in would imply ~7,600 kWh/year per car. UK average car mileage
-    # (~7,400 miles at ~3.5 miles/kWh) implies ~2,100 kWh/year, which is
-    # reproduced by charging on roughly one day in three.
-    weekday_charge_probability: 0.32
-    weekend_charge_probability: 0.24
-    diversity_factor: 0.85
+    # Charger rating, plug-in window and plug-in frequency are in
+    # configs/equipment_profile.yaml (DRG-150). Sessions are energy-driven, so a
+    # faster charger shortens (and sharpens) each session without changing the
+    # energy a car needs. The scenario summary reports the resulting ADMD (DRG-74).
+    # Arrival time: truncated normal inside the charging window.
+    weekday_arrival_mean_h: 18.5
+    weekday_arrival_sd_h: 1.4
+    weekend_arrival_mean_h: 17.5
+    weekend_arrival_sd_h: 2.2
+    # UK drivers with home charging typically plug in every two to four days;
+    # the plug-in probability is set in configs/equipment_profile.yaml (DRG-150).
+    # Session energy is calibrated from mileage: 6,800 miles/year at 3.5
+    # miles/kWh is ~1,940 kWh/year, i.e. ~5.3 kWh per car per day, spread over
+    # the plug-in days (~18 kWh per session, ~2.6 h at 7 kW). Every scenario
+    # reports kWh per car per day and the implied annual mileage so this
+    # assumption can be checked against average UK car mileage.
+    annual_miles: 6800
+    miles_per_kwh: 3.5
+    charge_efficiency: 1.0
+    session_energy_cv: 0.45
+    battery_kwh: 60.0
+    # Diversity comes from the arrival / energy draws themselves; this is only
+    # a linear calibration of the aggregate and is left at 1.0.
+    diversity_factor: 1.0
     adoption_levels: [0.0, 0.2, 0.4, 0.6, 0.8]
   heat_pump:
-    rated_kw: 2.5                # electrical input at design condition
+    # Rating and COP curve: configs/equipment_profile.yaml (DRG-150).
     base_temperature_c: 15.5     # heating degree base
     # Electrical input per heating degree, per household. Calibrated so a
     # typical dwelling draws ~1.2 kW at 5 deg C and saturates at the 2.5 kW
@@ -136,6 +172,31 @@ electrification:
     diversity_factor: 0.7
     adoption_levels: [0.0, 0.15, 0.3, 0.5, 0.7]
   monte_carlo_runs: 30
+  # Per-run spread of the scenario distribution (DRG-148). Each run draws its
+  # plug-in time shift (hours), session-length factor and heat-pump size factor
+  # from its own recorded seed; the number of runs is monte_carlo_runs above.
+  distribution:
+    arrival_shift_sd_h: 0.5
+    session_scale_sd: 0.15
+    hp_rated_scale_sd: 0.10
+  # UK planning ranges for the derived figures (DRG-149). Every scenario is
+  # checked against these on each run; a value outside its range is flagged as
+  # a warning beside the headline number, never changed. The sources name the
+  # reference to cite; confirm the current edition before the figures are
+  # published.
+  planning_ranges:
+    ev_admd_kw:
+      lower: 1.0
+      upper: 2.5
+      source: "ENA ADMD planning assumptions for domestic EV charging (confirm current edition)"
+    heat_pump_admd_kw:
+      lower: 0.5
+      upper: 2.0
+      source: "ENA ADMD planning assumptions for domestic heat pumps (confirm current edition)"
+    ev_kwh_per_car_per_day:
+      lower: 3.0
+      upper: 10.0
+      source: "DfT road traffic statistics: average UK car mileage at typical efficiency (confirm latest release)"
   # Named scenario ladder (DRG-81): the EV and heat-pump adoption levels
   # above are paired in ascending order, one name per pair.
   scenarios:

@@ -20,7 +20,13 @@ command: >-
     --register-model
 
 environment: azureml:drg-training-env@latest
-compute: azureml:cpu-cluster
+# low-priority by default; scripts/submit_training.sh moves the job to cpu-cluster
+# (dedicated) after repeated preemptions (DRG-206)
+compute: azureml:cpu-lowpri
+
+# a job that runs longer than this is cancelled, and the timeout alert fires (DRG-206)
+limits:
+  timeout: 7200
 
 environment_variables:
   DRG_LOG_LEVEL: INFO

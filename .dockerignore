@@ -8,3 +8,7 @@ notebooks/*.ipynb_checkpoints
 .pytest_cache/
 artifacts/figures/*
 .env
+# licensed data and run logs never go into an image (DRG-168)
+data/
+logs/
+*.log

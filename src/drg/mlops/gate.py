@@ -10,7 +10,8 @@ A model that cannot forecast (low R2, high MAPE) or that misses stress periods
 **Relative gates** - a comparison against the model currently in production.
 A candidate is allowed to be marginally worse on RMSE (``max_rmse_regression_pct``)
 so that ordinary retraining noise does not block a refresh, but a real
-regression stops the deployment.
+regression stops the deployment. A metric missing on either side fails its
+comparison; it never passes by default.
 
 Stress *recall* is deliberately gated harder than precision: for a network
 planner a missed stress period is a missed reinforcement signal, while a false
@@ -309,7 +310,16 @@ def evaluate_gate(
     # ---------------------------------------------------------- relative ---
     if incumbent:
         cand_rmse, inc_rmse = _get(candidate, "rmse"), _get(incumbent, "rmse")
-        if cand_rmse is not None and inc_rmse is not None and inc_rmse > 0:
+        if cand_rmse is None or inc_rmse is None or inc_rmse <= 0:
+            checks.append(
+                Check(
+                    "RMSE vs incumbent",
+                    False,
+                    f"candidate {_fmt(cand_rmse)}, incumbent {_fmt(inc_rmse)} "
+                    "(both must be present and > 0)",
+                )
+            )
+        else:
             change = 100.0 * (cand_rmse / inc_rmse - 1.0)
             checks.append(
                 Check(
@@ -321,7 +331,15 @@ def evaluate_gate(
             )
 
         cand_rec, inc_rec = recall, _get(incumbent, "stress_recall")
-        if cand_rec is not None and inc_rec is not None:
+        if cand_rec is None or inc_rec is None:
+            checks.append(
+                Check(
+                    "Stress recall vs incumbent",
+                    False,
+                    "stress recall missing on candidate or incumbent",
+                )
+            )
+        else:
             drop_pp = 100.0 * (inc_rec - cand_rec)
             checks.append(
                 Check(

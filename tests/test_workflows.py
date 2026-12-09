@@ -143,6 +143,27 @@ def test_rollback_step_exists_and_triggers_on_failure(model_deploy):
     assert "online-deployment delete" in rollback["run"], "rollback must remove the bad slot"
 
 
+def test_no_deploy_step_is_allowed_to_fail_silently(model_deploy):
+    steps = model_deploy["jobs"]["deploy"]["steps"]
+    masked = [s.get("name", "") for s in steps if s.get("continue-on-error")]
+    assert not masked, f"steps must not be masked, or rollback may not trigger: {masked}"
+
+
+def test_live_verification_runs_after_the_shift_and_before_retirement(model_deploy):
+    names = [s.get("name", "") for s in model_deploy["jobs"]["deploy"]["steps"]]
+    shift = next(i for i, n in enumerate(names) if "Shift 100%" in n)
+    verify = next(i for i, n in enumerate(names) if "Verify through the live endpoint" in n)
+    retire = next(i for i, n in enumerate(names) if "Retire the previous" in n)
+    assert shift < verify < retire
+
+
+def test_rollback_restores_traffic_before_deleting_the_new_slot(model_deploy):
+    steps = model_deploy["jobs"]["deploy"]["steps"]
+    run = next(s for s in steps if "Roll back" in s.get("name", ""))["run"]
+    assert run.index("online-endpoint update") < run.index("online-deployment delete")
+    assert "exit 1" in run, "a failed traffic restore must stop before the new slot is deleted"
+
+
 def test_old_deployment_is_only_retired_on_success(model_deploy):
     steps = model_deploy["jobs"]["deploy"]["steps"]
     retire = next(s for s in steps if "Retire the previous" in s.get("name", ""))
@@ -166,9 +187,36 @@ def test_deployment_uses_oidc_not_stored_credentials(workflows):
         assert "creds:" not in blob, f"{name} must not use a stored service-principal secret"
 
 
+def test_azure_login_reads_ids_from_variables_not_secrets(workflows):
+    """Client, tenant and subscription ids are identifiers, not secrets (NFR-10)."""
+    for name in ("deploy-azure.yml", "model-deploy.yml"):
+        blob = yaml.safe_dump(workflows[name])
+        assert "secrets.AZURE_" not in blob, f"{name} still reads Azure ids from secrets"
+        assert "vars.AZURE_CLIENT_ID" in blob, f"{name} must read the client id from variables"
+
+
 def test_prod_deployment_can_require_approval(model_deploy):
     """`environment:` on the deploy job is what enables a protection rule."""
     assert "environment" in model_deploy["jobs"]["deploy"]
+
+
+def test_ci_tests_every_supported_python_version(workflows):
+    matrix = workflows["ci.yml"]["jobs"]["quality"]["strategy"]["matrix"]["python-version"]
+    assert {"3.10", "3.11", "3.12"} <= set(matrix)
+
+
+def test_ci_runs_on_every_pull_request(workflows):
+    trigger = workflows["ci.yml"][ON_KEY]
+    assert "pull_request" in trigger, "ci.yml must run on pull requests"
+    assert not (trigger["pull_request"] or {}).get("branches"), "pull requests must not be filtered by branch"
+
+
+def test_release_rolls_back_when_the_smoke_test_fails(workflows):
+    steps = workflows["deploy-azure.yml"]["jobs"]["deploy"]["steps"]
+    smoke = next(s for s in steps if s.get("id") == "smoke")
+    assert "smoke_apps.sh" in smoke["run"], "smoke test must use the shared script"
+    rollback = next(s for s in steps if "Roll back" in s.get("name", ""))
+    assert "steps.smoke.outcome == 'failure'" in rollback["if"]
 
 
 def test_sample_request_is_committed_for_the_smoke_test():
@@ -176,3 +224,23 @@ def test_sample_request_is_committed_for_the_smoke_test():
     assert sample.exists(), "the smoke test invokes the endpoint with this file"
     payload = yaml.safe_load(sample.read_text(encoding="utf-8"))
     assert payload["records"], "sample request must contain at least one record"
+
+
+def test_reproducibility_check_runs_nightly_and_compares_runs(workflows):
+    repro = workflows["repro.yml"]
+    assert repro[ON_KEY]["schedule"], "reproducibility check must run on a schedule"
+    blob = yaml.safe_dump(repro)
+    assert "repro_check.py" in blob
+    assert repro["jobs"]["repro"]["steps"][-1].get("uses", "").startswith("actions/upload-artifact")
+
+
+def test_promotion_copies_digests_and_never_rebuilds(workflows):
+    promote = workflows["promote-release.yml"]
+    blob = yaml.safe_dump(promote)
+    assert "az acr build" not in blob and "docker build" not in blob, "promotion must not rebuild"
+    assert "@${{ inputs.imageDigest }}" in blob, "promotion must pin images by digest"
+
+
+def test_promotion_uses_the_target_environment_gates(workflows):
+    job = workflows["promote-release.yml"]["jobs"]["promote"]
+    assert job["environment"] == "${{ inputs.targetEnvironment }}"

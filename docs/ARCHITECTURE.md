@@ -40,10 +40,11 @@ Households become "neighbourhoods" through a stable BLAKE2b hash of the meter id
 configured group count. The hash is stable across processes and runs (unlike Python's `hash()`,
 which is salted per process), so group membership is reproducible.
 
-Cleaning then: regularises the 30-minute grid, clips outliers with a median-absolute-deviation
-rule (robust to the very spikes it is meant to catch), interpolates gaps up to
-`max_gap_periods` **inside** the series only, and drops days with less than `min_coverage` of their
-48 periods.
+Cleaning then: regularises the 30-minute grid, excludes whole days with fewer than `min_coverage`
+of their 48 readings present (judged before any repair), flags readings more than
+`outlier_mad_threshold` x MAD from the median and sets them to missing (never clipped), and
+interpolates runs of at most `max_gap_periods` missing half-hours. Longer runs stay missing. Counts
+per neighbourhood go to `data_quality.json` (DRG-143).
 
 ### 2.2 Context APIs (`drg.data.external_apis`)
 
@@ -73,6 +74,23 @@ study index, tagging every row `climatology-proxy`.
 Two invariants are enforced and tested: rolling statistics are built from **shifted** values (never
 including the current observation), and `groupby("neighbourhood_id")` means no lag ever crosses a
 site boundary.
+
+### 2.4 Model-ready dataset (`drg.features.dataset`, DRG-51)
+
+The feature table is materialised once, as **one artefact per neighbourhood**:
+`data/processed/model_ready/model_ready_<site>_<config hash>.parquet`. Each artefact is
+feature-complete (every engineered feature plus `target`) and carries a `split` column
+(`train` / `validation` / `test`). The label is assigned once from `models.val_size_days` and
+`models.test_size_days`, so no stage can choose its own split. `train_models` and the SHAP stage
+read it back with `split_frames`, so every model is fitted, early-stopped and scored on the same
+rows.
+
+`manifest.json` records the config hash, a SHA-256 fingerprint of each upstream table (cleaned
+demand, weather, carbon), the split boundaries, row counts per split and the feature columns. The
+hash covers only the settings that shape the dataset (data, features, split windows, location
+and context switches, the heat-pump base temperature and the seed). Training runs reuse the
+artefacts until that hash or an upstream fingerprint changes, or a file is missing.
+`drg features --force` rebuilds them unconditionally.
 
 ---
 
@@ -122,20 +140,31 @@ The interesting numbers are how that 5 % moves under electrification, and *when*
 
 ### Electric vehicles
 
-Each adopting household owns a charger of `charger_kw` (7 kW default). Per day it plugs in with a
-weekday/weekend probability, starting at a uniformly random time in the 17:00–22:00 window, for a
-uniformly random 2–4 hour session that is allowed to run past the window into the night — which is
-what uncontrolled domestic charging does.
+Each adopting household owns a charger of `charger_kw` (7 kW default) and is simulated on its own
+(`simulate_ev_households` returns a half-hours × EVs matrix; `simulate_ev_load` sums it). Sessions
+come from distributions, not a fixed schedule (`draw_ev_sessions`, DRG-74):
 
-Partial half-hour overlap is computed analytically, so a session starting at 18:12 contributes the
-correct fraction to the 18:00 period. The whole fleet is vectorised: sessions are drawn as one
-array and deposited with `np.add.at` over the at most ten periods a session can touch.
+- **plug-in**: a weekday / weekend probability per car per day;
+- **arrival**: a truncated normal around 18:30 on weekdays and 17:30 at weekends, bounded by the
+  15:00–23:30 charging window;
+- **energy**: lognormal around the mean session energy implied by mileage (`annual_miles` /
+  `miles_per_kwh`, spread over the plug-in days), capped at `battery_kwh`;
+- **duration** = energy ÷ `charger_kw`. Sessions may run past the window into the night, which is
+  what uncontrolled domestic charging does.
 
-**Calibration.** A 2–4 h session at 7 kW delivers 14–28 kWh — a near-full charge. Charging *every*
-day would imply ~7,600 kWh/year per car. UK average car mileage (~7,400 miles at ~3.5 miles/kWh)
-implies ~2,100 kWh/year, so the default plug-in probability is ~1 day in 3. This single parameter
-is the difference between a plausible study and an alarmist one; it is documented in the config and
-the resulting kWh/car/day is reported in every scenario summary.
+Because duration comes from energy, **charger power changes the shape, not the energy**: a 22 kW
+charger delivers the same daily kWh as a 7 kW one in shorter, sharper sessions, so the coincident
+peak and the ADMD rise. Partial half-hour overlap is computed analytically, so a session starting
+at 18:12 contributes the correct fraction to the 18:00 period, and the fleet is vectorised with
+`np.add.at`.
+
+**Calibration and reporting.** 6,800 miles/year at 3.5 miles/kWh is ~1,940 kWh/year, about 5.3 kWh
+per car per day, or ~18 kWh per session at roughly one plug-in in three days (~2.6 h at 7 kW).
+Every scenario summary reports, via `ev_planning_metrics`, the charger power, the
+after-diversity maximum demand per EV (each neighbourhood's peak half-hourly EV load ÷ its EVs),
+kWh per car per day and per year, the implied annual mileage, and its ratio to `annual_miles`.
+The scenario studio shows these next to the charger-rating slider, so the assumption a planner
+checks first is on screen.
 
 ### Heat pumps
 
@@ -224,7 +253,22 @@ and the forecast to the threshold — raising a *pre-emptive* alert when the for
 the measurement does, which is the only kind of alert with operational value.
 
 Ticks carry severity bands (normal / watch / elevated / high / critical), headroom in kWh and %,
-and optionally the live weather and carbon snapshot.
+optionally the top drivers of the forecast (`explain=True`, `drg.explain.local`), and optionally
+the live weather and carbon snapshot.
+
+### Replay page (DRG-117)
+
+- `ReplaySession` (`drg.streaming.session`) wraps the engine with play / pause / step / seek /
+  reset and a speed ratio (simulated / wall time). `advance(elapsed_s)` turns wall time into whole
+  half-hour periods and carries the remainder, so the replay keeps its pace whatever the page
+  refresh rate. `label()` is the "HISTORICAL REPLAY - not a live feed" text the page and CLI show.
+- `AlarmManager` (`drg.streaming.alarms`) turns ticks into a control-room alarm list. Each alarm is
+  raised once, escalated as severity rises (an escalation needs re-acknowledging), acknowledged,
+  and cleared. A pre-emptive forecast alarm is cleared when the forecast falls back and superseded
+  when measured stress arrives. All alarm times are replay timestamps.
+- The Streamlit **Replay (historical)** tab keeps one session per browser session and redraws in an
+  `st.fragment(run_every=1s)` while playing. Controls use button callbacks so their labels are
+  never stale.
 
 ---
 

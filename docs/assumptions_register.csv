@@ -1,0 +1,34 @@
+parameter,value,unit,description,source,source_date,status,sensitivity
+electrification.ev.charger_kw,7.0,kW,home charger rating,none recorded,,OPEN,swept 3.6 to 11
+electrification.ev.window_start_hour,15.0,hour of day,plug-in window start,none recorded,,OPEN,not swept
+electrification.ev.window_end_hour,23.5,hour of day,plug-in window end,none recorded,,OPEN,not swept
+electrification.ev.weekday_charge_probability,0.32,share of days,"plug-in chance, weekday",none recorded,,OPEN,swept 0.2 to 0.45
+electrification.ev.weekend_charge_probability,0.24,share of days,"plug-in chance, weekend",none recorded,,OPEN,not swept
+electrification.ev.weekday_arrival_mean_h,18.5,hour of day,weekday arrival mean,none recorded,,OPEN,not swept
+electrification.ev.weekday_arrival_sd_h,1.4,hours,weekday arrival spread,none recorded,,OPEN,not swept
+electrification.ev.weekend_arrival_mean_h,17.5,hour of day,weekend arrival mean,none recorded,,OPEN,not swept
+electrification.ev.weekend_arrival_sd_h,2.2,hours,weekend arrival spread,none recorded,,OPEN,not swept
+electrification.ev.annual_miles,6800.0,miles per year,annual mileage per car,none recorded,,OPEN,not swept
+electrification.ev.miles_per_kwh,3.5,miles per kWh,vehicle efficiency,none recorded,,OPEN,not swept
+electrification.ev.session_energy_cv,0.45,ratio,spread of session energy,none recorded,,OPEN,not swept
+electrification.ev.battery_kwh,60.0,kWh,battery capacity cap per session,none recorded,,OPEN,not swept
+electrification.ev.diversity_factor,1.0,ratio,linear aggregate calibration,none recorded,,OPEN,swept 0.7 to 1
+electrification.heat_pump.rated_kw,2.5,kW,electrical input at design condition,none recorded,,OPEN,swept 2 to 3.5
+electrification.heat_pump.base_temperature_c,15.5,deg C,heating degree base,none recorded,,OPEN,not swept
+electrification.heat_pump.kw_per_degree,0.085,kW per degree,electrical draw per heating degree,none recorded,,OPEN,swept 0.065 to 0.105
+electrification.heat_pump.cop_reference,3.0,COP,COP the draw calibration assumes,none recorded,,OPEN,not swept
+electrification.heat_pump.diversity_factor,0.7,ratio,per-household energy calibration,none recorded,,OPEN,swept 0.55 to 0.85
+electrification.monte_carlo_runs,30.0,runs,scenario distribution runs,none recorded,,OPEN,not swept
+electrification.distribution.arrival_shift_sd_h,0.5,hours,per-run plug-in shift spread,none recorded,,OPEN,not swept
+electrification.distribution.session_scale_sd,0.15,ratio,per-run session scale spread,none recorded,,OPEN,not swept
+electrification.distribution.hp_rated_scale_sd,0.1,ratio,per-run heat-pump size spread,none recorded,,OPEN,not swept
+stress.primary_percentile,95.0,percentile,stress threshold percentile,none recorded,,OPEN,not swept
+stress.sensitivity_sigma,2.0,SD,sensitivity threshold (mean + k SD),none recorded,,OPEN,not swept
+stress.min_event_periods,2.0,half-hours,minimum run to count as an event,none recorded,,OPEN,not swept
+stress.severity.elevated_ratio,0.85,ratio of threshold,start of elevated band,none recorded,,OPEN,not swept
+electrification.planning_ranges.ev_admd_kw.lower,1.0,kW,"planning range lower bound, EV ADMD",ENA ADMD planning assumptions for domestic EV charging (confirm current edition),,OPEN,not swept
+electrification.planning_ranges.ev_admd_kw.upper,2.5,kW,"planning range upper bound, EV ADMD",ENA ADMD planning assumptions for domestic EV charging (confirm current edition),,OPEN,not swept
+electrification.planning_ranges.heat_pump_admd_kw.lower,0.5,kW,"planning range lower bound, heat-pump ADMD",ENA ADMD planning assumptions for domestic heat pumps (confirm current edition),,OPEN,not swept
+electrification.planning_ranges.heat_pump_admd_kw.upper,2.0,kW,"planning range upper bound, heat-pump ADMD",ENA ADMD planning assumptions for domestic heat pumps (confirm current edition),,OPEN,not swept
+electrification.planning_ranges.ev_kwh_per_car_per_day.lower,3.0,kWh per day,"planning range lower bound, energy per car",DfT road traffic statistics: average UK car mileage at typical efficiency (confirm latest release),,OPEN,not swept
+electrification.planning_ranges.ev_kwh_per_car_per_day.upper,10.0,kWh per day,"planning range upper bound, energy per car",DfT road traffic statistics: average UK car mileage at typical efficiency (confirm latest release),,OPEN,not swept

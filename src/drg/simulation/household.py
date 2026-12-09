@@ -100,15 +100,28 @@ def ev_household_profiles(
     if day_idx.size == 0:
         return out
 
+    # Session energy follows the same lognormal as draw_ev_sessions, capped at
+    # the battery, and the session length in periods is energy / charger power
+    # (a faster charger gives a shorter session for the same energy).
+    from drg.simulation.electrification import ev_session_kwh
+
+    mean_kwh = ev_session_kwh(cfg)
+    if mean_kwh <= 0:
+        return out
+    sigma = np.sqrt(np.log1p(cfg.session_energy_cv**2))
+    mu = np.log(mean_kwh) - sigma**2 / 2.0
+    energy = np.minimum(rng.lognormal(mu, sigma, day_idx.size), cfg.battery_kwh)
+    energy_full_period = cfg.charger_kw * HOURS_PER_PERIOD
+    duration = energy / energy_full_period
+
     start = rng.uniform(cfg.window_start_hour * 2, cfg.window_end_hour * 2, day_idx.size)
-    duration = rng.uniform(cfg.min_duration_h * 2, cfg.max_duration_h * 2, day_idx.size)
     end = start + duration
     base = day_offset[day_idx] + np.floor(start).astype(np.int64)
     household = ev_idx[car_idx]
 
-    energy_full_period = cfg.charger_kw * HOURS_PER_PERIOD
     acc = np.zeros((n_slots, n_households), dtype=float)
-    for k in range(int(np.ceil(cfg.max_duration_h * 2)) + 2):
+    max_periods = int(np.ceil(duration.max())) + 2
+    for k in range(max_periods):
         slot = base + k
         lo = np.floor(start) + k
         overlap = np.clip(np.minimum(end, lo + 1) - np.maximum(start, lo), 0.0, 1.0)
@@ -157,6 +170,26 @@ def heating_degrees(
     return np.clip(6.5 + 6.0 * np.cos(2 * np.pi * (doy - 20) / 365.25), 0.0, None)
 
 
+def cop_draw_factor(
+    temperature_c: np.ndarray | pd.Series | None,
+    cfg: HeatPumpConfig,
+    n_periods: int,
+) -> np.ndarray:
+    """Electrical-draw multiplier per period from the heat-pump COP curve (DRG-150).
+
+    The kW-per-degree calibration assumes ``cfg.cop_reference``. A unit whose COP
+    at the period's outdoor temperature is higher draws proportionally less, so
+    the factor is ``cop_reference / COP(temperature)``. Without a curve, or
+    without a temperature series, the factor is 1.
+    """
+    if cfg.cop_curve is None or temperature_c is None:
+        return np.ones(n_periods, dtype=float)
+    temp = pd.Series(np.asarray(temperature_c, dtype=float)).interpolate(limit_direction="both").to_numpy()
+    temps, cops = zip(*cfg.cop_curve, strict=True)
+    cop = np.interp(temp, temps, cops)
+    return cfg.cop_reference / cop
+
+
 def heat_pump_household_profiles(
     timestamps: pd.DatetimeIndex,
     owners: np.ndarray,
@@ -180,6 +213,7 @@ def heat_pump_household_profiles(
         return out
 
     hdd = heating_degrees(timestamps, temperature_c, cfg.base_temperature_c)
+    cop_factor = cop_draw_factor(temperature_c, cfg, n_periods)
     hours = (timestamps.hour + timestamps.minute / 60.0).to_numpy(dtype=float)
 
     n_hp = hp_idx.size
@@ -191,7 +225,11 @@ def heat_pump_household_profiles(
 
     # cycling is applied *inside* the clip: a unit can modulate below its
     # rating but never draw more than its rated electrical input
-    kw = np.clip(cfg.kw_per_degree * hdd[:, None] * shape * efficiency[None, :] * cycling, 0.0, cfg.rated_kw)
+    kw = np.clip(
+        cfg.kw_per_degree * hdd[:, None] * shape * efficiency[None, :] * cycling * cop_factor[:, None],
+        0.0,
+        cfg.rated_kw,
+    )
     out[:, hp_idx] = kw * HOURS_PER_PERIOD
     return out * float(cfg.diversity_factor)
 

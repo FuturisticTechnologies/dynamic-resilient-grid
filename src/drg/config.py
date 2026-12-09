@@ -16,6 +16,8 @@ from typing import Any
 import yaml
 from dotenv import load_dotenv
 
+from drg.simulation.equipment_profile import load_equipment_profile
+
 PACKAGE_ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = PACKAGE_ROOT.parents[1]
 DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "config.yaml"
@@ -51,6 +53,11 @@ class Paths:
     @property
     def feature_table(self) -> Path:
         return self.processed_dir / "feature_table.parquet"
+
+    @property
+    def model_ready_dir(self) -> Path:
+        """Per-neighbourhood, split-labelled model-ready artefacts (DRG-51)."""
+        return self.processed_dir / "model_ready"
 
     @property
     def weather(self) -> Path:
@@ -103,6 +110,8 @@ class Paths:
 class Config:
     raw: dict[str, Any]
     paths: Paths
+    # stamp of the equipment profile in use (name, file hash, values); None if unset
+    equipment: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------ misc
     @property
@@ -194,6 +203,15 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
     if overrides:
         _deep_update(raw, overrides)
 
+    # equipment profile (DRG-150): checked here, then merged over electrification
+    equipment: dict[str, Any] | None = None
+    profile_ref = (raw.get("electrification") or {}).get("equipment_profile")
+    if profile_ref:
+        profile_path = Path(profile_ref)
+        profile = load_equipment_profile(profile_path if profile_path.is_absolute() else PROJECT_ROOT / profile_path)
+        raw["electrification"] = profile.apply(raw["electrification"])
+        equipment = profile.stamp()
+
     root = PROJECT_ROOT
     p = raw["paths"]
 
@@ -216,7 +234,7 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None) -
         report_dir=_abs("report_dir", "artifacts/reports"),
     )
     paths.make_all()
-    return Config(raw=raw, paths=paths)
+    return Config(raw=raw, paths=paths, equipment=equipment)
 
 
 @lru_cache(maxsize=4)

@@ -7,6 +7,9 @@ param appInsightsName string
 @description('Log retention in days.')
 param retentionInDays int = 30
 
+@description('Daily ingestion cap in GB for the workspace. -1 means no cap (DRG-204).')
+param dailyCapGb int = 5
+
 resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   name: workspaceName
   location: location
@@ -16,9 +19,31 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
       name: 'PerGB2018'
     }
     retentionInDays: retentionInDays
+    workspaceCapping: {
+      dailyQuotaGb: dailyCapGb
+    }
     features: {
       enableLogAccessUsingOnlyResourcePermissions: true
     }
+  }
+}
+
+// High-volume tables that no alert or workbook queries move to the Basic plan (DRG-204).
+// The alert queries use AppRequests, ContainerApp*_CL and AzureDiagnostics, which stay
+// on the Analytics plan.
+resource appTracesTable 'Microsoft.OperationalInsights/workspaces/tables@2023-09-01' = {
+  parent: workspace
+  name: 'AppTraces'
+  properties: {
+    plan: 'Basic'
+  }
+}
+
+resource appDependenciesTable 'Microsoft.OperationalInsights/workspaces/tables@2023-09-01' = {
+  parent: workspace
+  name: 'AppDependencies'
+  properties: {
+    plan: 'Basic'
   }
 }
 

@@ -24,6 +24,9 @@ param storageAccountKey string
 
 param fileShareName string
 param apiMinReplicas int = 0
+
+@description('Subnet for VNet integration. Empty keeps the environment on the public network.')
+param infrastructureSubnetId string = ''
 param pipelineCron string = '0 2 * * *'
 param latitude string
 param longitude string
@@ -32,6 +35,12 @@ param keyVaultName string
 
 @description('Whether an OpenWeatherMap key was stored in Key Vault. When false the apps run on the key-free Open-Meteo fallback and no secret reference is created.')
 param hasOpenWeatherKey bool = false
+
+@description('Front Door profile id. When set, the API rejects requests that did not come through Front Door (DRG-203).')
+param frontDoorId string = ''
+
+@description('Front Door endpoint host name. When set, the dashboard calls the API through Front Door.')
+param frontDoorHostName string = ''
 
 var volumeName = 'drg-data'
 var mountPath = '/app/shared'
@@ -75,6 +84,10 @@ resource environmentApp 'Microsoft.App/managedEnvironments@2024-03-01' = {
       }
     }
     zoneRedundant: false
+    vnetConfiguration: empty(infrastructureSubnetId) ? null : {
+      infrastructureSubnetId: infrastructureSubnetId
+      internal: false
+    }
   }
 }
 
@@ -140,7 +153,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2Gi'
           }
-          env: commonEnv
+          env: concat(commonEnv, empty(frontDoorId) ? [] : [ { name: 'DRG_FRONT_DOOR_ID', value: frontDoorId } ])
           volumeMounts: [
             { volumeName: volumeName, mountPath: mountPath }
           ]
@@ -153,7 +166,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             }
             {
               type: 'Readiness'
-              httpGet: { path: '/health', port: 8000 }
+              httpGet: { path: '/ready', port: 8000 }   // 503 until the artifacts are loaded (DRG-207)
               initialDelaySeconds: 10
               periodSeconds: 10
             }
@@ -229,12 +242,18 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
             memory: '2Gi'
           }
           env: concat(commonEnv, [
-            { name: 'DRG_API_URL', value: 'https://${api.properties.configuration.ingress.fqdn}' }
+            { name: 'DRG_API_URL', value: 'https://${empty(frontDoorHostName) ? api.properties.configuration.ingress.fqdn : frontDoorHostName}' }
           ])
           volumeMounts: [
             { volumeName: volumeName, mountPath: mountPath }
           ]
           probes: [
+            {
+              type: 'Liveness'
+              httpGet: { path: '/_stcore/health', port: 8501 }
+              initialDelaySeconds: 30
+              periodSeconds: 30
+            }
             {
               type: 'Readiness'
               httpGet: { path: '/_stcore/health', port: 8501 }
@@ -250,6 +269,16 @@ resource dashboard 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: 1
         maxReplicas: 3
+        rules: [
+          {
+            name: 'http-scale'
+            http: {
+              metadata: {
+                concurrentRequests: '20'
+              }
+            }
+          }
+        ]
       }
     }
   }

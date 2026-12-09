@@ -1,7 +1,9 @@
 # =============================================================================
 # DRG decision-support API -- FastAPI on Azure Container Apps
 # =============================================================================
-FROM python:3.12-slim AS base
+# base image pinned by digest; scripts/pin_base_image.py moves the pin (DRG-205)
+ARG PYTHON_BASE=python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM ${PYTHON_BASE} AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
