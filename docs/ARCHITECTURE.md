@@ -40,10 +40,11 @@ Households become "neighbourhoods" through a stable BLAKE2b hash of the meter id
 configured group count. The hash is stable across processes and runs (unlike Python's `hash()`,
 which is salted per process), so group membership is reproducible.
 
-Cleaning then: regularises the 30-minute grid, clips outliers with a median-absolute-deviation
-rule (robust to the very spikes it is meant to catch), interpolates gaps up to
-`max_gap_periods` **inside** the series only, and drops days with less than `min_coverage` of their
-48 periods.
+Cleaning then: regularises the 30-minute grid, excludes whole days with fewer than `min_coverage`
+of their 48 readings present (judged before any repair), flags readings more than
+`outlier_mad_threshold` x MAD from the median and sets them to missing (never clipped), and
+interpolates runs of at most `max_gap_periods` missing half-hours. Longer runs stay missing. Counts
+per neighbourhood go to `data_quality.json` (DRG-143).
 
 ### 2.2 Context APIs (`drg.data.external_apis`)
 
@@ -74,6 +75,23 @@ Two invariants are enforced and tested: rolling statistics are built from **shif
 including the current observation), and `groupby("neighbourhood_id")` means no lag ever crosses a
 site boundary.
 
+### 2.4 Model-ready dataset (`drg.features.dataset`, DRG-51)
+
+The feature table is materialised once, as **one artefact per neighbourhood**:
+`data/processed/model_ready/model_ready_<site>_<config hash>.parquet`. Each artefact is
+feature-complete (every engineered feature plus `target`) and carries a `split` column
+(`train` / `validation` / `test`). The label is assigned once from `models.val_size_days` and
+`models.test_size_days`, so no stage can choose its own split. `train_models` and the SHAP stage
+read it back with `split_frames`, so every model is fitted, early-stopped and scored on the same
+rows.
+
+`manifest.json` records the config hash, a SHA-256 fingerprint of each upstream table (cleaned
+demand, weather, carbon), the split boundaries, row counts per split and the feature columns. The
+hash covers only the settings that shape the dataset (data, features, split windows, location
+and context switches, the heat-pump base temperature and the seed). Training runs reuse the
+artefacts until that hash or an upstream fingerprint changes, or a file is missing.
+`drg features --force` rebuilds them unconditionally.
+
 ---
 
 ## 3. Forecasting (`drg.models`)
@@ -81,8 +99,11 @@ site boundary.
 The ladder exists so that the headline number means something: a 3.4 % MAPE is only impressive
 against the 7.7 % that a seasonal-naive rule achieves on the same window.
 
-- **Splitting** is chronological — train, then a validation window for early stopping, then a
-  held-out test window (60 days by default).
+- **Splitting** is chronological and defined once in config (`drg.models.windows.SplitWindows`):
+  train from the start of the usable series, a validation window for early stopping and champion
+  selection, then a held-out 60-day test window used only for final reporting. Every model
+  in the harness uses the same windows, and the resolved dates are saved to
+  `reports/split_windows.json` for later stages to reuse.
 - **Rolling-origin cross-validation** (`TimeSeriesSplit`) re-fits the champion on five expanding
   windows to show the test result is stable.
 - **Metrics** go beyond accuracy: MAE, RMSE, MAPE, sMAPE, R², bias, P95 absolute error, and then
@@ -119,35 +140,63 @@ The interesting numbers are how that 5 % moves under electrification, and *when*
 
 ### Electric vehicles
 
-Each adopting household owns a charger of `charger_kw` (7 kW default). Per day it plugs in with a
-weekday/weekend probability, starting at a uniformly random time in the 17:00–22:00 window, for a
-uniformly random 2–4 hour session that is allowed to run past the window into the night — which is
-what uncontrolled domestic charging does.
+Each adopting household owns a charger of `charger_kw` (7 kW default) and is simulated on its own
+(`simulate_ev_households` returns a half-hours × EVs matrix; `simulate_ev_load` sums it). Sessions
+come from distributions, not a fixed schedule (`draw_ev_sessions`, DRG-74):
 
-Partial half-hour overlap is computed analytically, so a session starting at 18:12 contributes the
-correct fraction to the 18:00 period. The whole fleet is vectorised: sessions are drawn as one
-array and deposited with `np.add.at` over the at most ten periods a session can touch.
+- **plug-in**: a weekday / weekend probability per car per day;
+- **arrival**: a truncated normal around 18:30 on weekdays and 17:30 at weekends, bounded by the
+  15:00–23:30 charging window;
+- **energy**: lognormal around the mean session energy implied by mileage (`annual_miles` /
+  `miles_per_kwh`, spread over the plug-in days), capped at `battery_kwh`;
+- **duration** = energy ÷ `charger_kw`. Sessions may run past the window into the night, which is
+  what uncontrolled domestic charging does.
 
-**Calibration.** A 2–4 h session at 7 kW delivers 14–28 kWh — a near-full charge. Charging *every*
-day would imply ~7,600 kWh/year per car. UK average car mileage (~7,400 miles at ~3.5 miles/kWh)
-implies ~2,100 kWh/year, so the default plug-in probability is ~1 day in 3. This single parameter
-is the difference between a plausible study and an alarmist one; it is documented in the config and
-the resulting kWh/car/day is reported in every scenario summary.
+Because duration comes from energy, **charger power changes the shape, not the energy**: a 22 kW
+charger delivers the same daily kWh as a 7 kW one in shorter, sharper sessions, so the coincident
+peak and the ADMD rise. Partial half-hour overlap is computed analytically, so a session starting
+at 18:12 contributes the correct fraction to the 18:00 period, and the fleet is vectorised with
+`np.add.at`.
+
+**Calibration and reporting.** 6,800 miles/year at 3.5 miles/kWh is ~1,940 kWh/year, about 5.3 kWh
+per car per day, or ~18 kWh per session at roughly one plug-in in three days (~2.6 h at 7 kW).
+Every scenario summary reports, via `ev_planning_metrics`, the charger power, the
+after-diversity maximum demand per EV (each neighbourhood's peak half-hourly EV load ÷ its EVs),
+kWh per car per day and per year, the implied annual mileage, and its ratio to `annual_miles`.
+The scenario studio shows these next to the charger-rating slider, so the assumption a planner
+checks first is on screen.
 
 ### Heat pumps
 
 Electrical input rises with heating degrees below the balance-point temperature, is shaped by
 morning and evening occupancy peaks with an overnight setback, is scaled by a per-household
-efficiency spread, modulated by thermostat cycling, and is **clipped at the unit rating** — the
+efficiency spread, shifted by a per-household schedule offset, modulated by that household's own
+thermostat cycling (plus a small fleet-wide term), and is **clipped at the unit rating** — the
 clip is applied after cycling, so no unit can ever draw more than it is rated for. Without a
 temperature series the model degrades to a winter-seasonal proxy.
 
-### Aggregation
+### Aggregation (DRG-80)
 
-Technology-specific diversity factors are applied to the aggregate, and the whole simulation is
-repeated `monte_carlo_runs` times so a headline scenario carries a distribution rather than a
-single draw. Each scenario reports peak amplification, energy growth, per-technology ADMD and
-kWh/car/day.
+`drg.simulation.household` keeps every load as a `(half-hours x households)` matrix. EV and
+heat-pump load is **superimposed per household, then summed to the neighbourhood exactly once**.
+Summing each technology to the neighbourhood first and combining afterwards would throw away the
+time offsets between households, and the combined peak would come out additive.
+Per-technology series are kept only as an attribution of the same draws.
+
+Each technology has its own seeded random stream, so EV-only, heat-pump-only and combined
+scenarios share identical draws and can be compared directly. The configured per-technology
+`diversity_factor` is applied to each household as a linear energy calibration; it never stands in
+for timing diversity.
+
+`check_peak_diversity` encodes the physical rule: with both technologies present, the combined
+EV + heat-pump peak must be strictly below the EV peak plus the heat-pump peak, or the scenario
+raises `DiversityError`. Peak amplification is measured against the base peak, which can fall at
+another time, so a super-additive *amplification* is only logged as a warning.
+
+The whole simulation is repeated `monte_carlo_runs` times so a headline scenario carries a
+distribution rather than a single draw. Each scenario reports peak amplification, the EV-only,
+heat-pump-only and additive amplification, `diversity_gain_pp`, energy growth, per-technology
+ADMD and kWh/car/day.
 
 ---
 
@@ -159,9 +208,27 @@ a multiple of the base case, event-duration growth, energy above threshold and t
 
 `elasticity_curve` differentiates peak amplification with respect to adoption to give a marginal
 "% peak per 10 percentage points" figure, and `summarise_amplification` reports the combined case
-against the sum of the two single-technology cases — the two loads peak at overlapping but not
+against the sum of the two single-technology cases of the same draws (`combined_vs_additive_pp`,
+`worst_case_diversity_gain_pp`) — the two loads peak at overlapping but not
 identical times, so the combination is consistently *less* than additive, which is a planning-
 relevant result in itself.
+
+### Scenario reporting artefacts (`drg.analysis.scenario_report`)
+
+`stage_scenarios` calls `write_scenario_report` on every run, so `run-all` always regenerates the
+figures and tables behind the finding into `artifacts/figures` and `artifacts/reports`:
+
+- **peak amplification** — the EV × heat-pump adoption matrix, as a CSV and an annotated heatmap;
+- **diversity gap** — per combined scenario, EV alone, heat pumps alone, their sum and the
+  combined peak, plus a bar chart along the adoption ladder;
+- **stress frequency and duration** — against the fixed thresholds, with a two-panel figure;
+- **load-shape overlay** — the mean winter day for the base case and the adoption ladder (the
+  ladder is re-run with the grid's seed, so the profiles are the draws the grid scored), with a
+  summary of peak time, hours above today's peak and the evening share of the added energy.
+
+`scenario_report.md` gathers the tables, and `scenario_artefacts.json` is the manifest; the
+artefact paths are also recorded in `sensitivity_summary.json` and `run_report.json`, and CI
+fails if any of them is missing after `run-all`.
 
 ---
 
@@ -186,7 +253,22 @@ and the forecast to the threshold — raising a *pre-emptive* alert when the for
 the measurement does, which is the only kind of alert with operational value.
 
 Ticks carry severity bands (normal / watch / elevated / high / critical), headroom in kWh and %,
-and optionally the live weather and carbon snapshot.
+optionally the top drivers of the forecast (`explain=True`, `drg.explain.local`), and optionally
+the live weather and carbon snapshot.
+
+### Replay page (DRG-117)
+
+- `ReplaySession` (`drg.streaming.session`) wraps the engine with play / pause / step / seek /
+  reset and a speed ratio (simulated / wall time). `advance(elapsed_s)` turns wall time into whole
+  half-hour periods and carries the remainder, so the replay keeps its pace whatever the page
+  refresh rate. `label()` is the "HISTORICAL REPLAY - not a live feed" text the page and CLI show.
+- `AlarmManager` (`drg.streaming.alarms`) turns ticks into a control-room alarm list. Each alarm is
+  raised once, escalated as severity rises (an escalation needs re-acknowledging), acknowledged,
+  and cleared. A pre-emptive forecast alarm is cleared when the forecast falls back and superseded
+  when measured stress arrives. All alarm times are replay timestamps.
+- The Streamlit **Replay (historical)** tab keeps one session per browser session and redraws in an
+  `st.fragment(run_every=1s)` while playing. Controls use button callbacks so their labels are
+  never stale.
 
 ---
 

@@ -1,0 +1,2 @@
+# Accepted vulnerabilities. Each entry needs an owner, a reason and an expiry date.
+# Format: CVE-ID  # owner, reason, expires YYYY-MM-DD

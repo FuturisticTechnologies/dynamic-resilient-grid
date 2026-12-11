@@ -2,14 +2,17 @@
 
 Five panels, matching proposal section 7.10:
 
-* **Live** - streaming replay of neighbourhood demand with the rolling
-  one-step-ahead forecast, the fixed statistical stress threshold and the
-  alert state;
+* **Replay** - the operational view of *historical* data: a replay with
+  play / pause / step / speed controls, the rolling one-step-ahead forecast,
+  stress state, a per-forecast explanation and operator alarms, all updating
+  as the replay clock advances. It is labelled as a replay throughout so it
+  cannot be mistaken for a live feed (DRG-117);
 * **Stress** - historical stress frequency, duration and diurnal pattern;
 * **Scenarios** - interactive EV / heat-pump adoption sliders with the
   resulting electrified load profile and recomputed stress;
-* **Sensitivity** - the full adoption grid, peak amplification surface and
-  elasticity curves;
+* **Sensitivity** - the full adoption grid, peak amplification surface,
+  and how stress frequency and duration move with each modelling
+  assumption, ranked by how much they matter;
 * **Explainability** - SHAP driver ranking, globally and during stress.
 
 Every chart ships a matching data table (the palette carries a contrast
@@ -23,6 +26,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -34,7 +38,20 @@ if __package__ in (None, ""):  # allow `streamlit run src/drg/dashboard/app.py`
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from drg import __version__  # noqa: E402
+from drg.analysis.parameter_audit import (  # noqa: E402
+    audit_figures,
+    audit_warnings,
+    load_planning_ranges,
+)
+from drg.analysis.studio import adoption_levels, studio_readout  # noqa: E402
 from drg.config import load_config  # noqa: E402
+from drg.dashboard.banner import banner_for  # noqa: E402
+from drg.dashboard.definitions import (  # noqa: E402
+    STRESS_STATEMENT,
+    WORDING_STATUS,
+    threshold_method_text,
+    threshold_table,
+)
 from drg.dashboard.theme import (  # noqa: E402
     INK_MUTED,
     SEQUENTIAL_BLUE,
@@ -43,12 +60,20 @@ from drg.dashboard.theme import (  # noqa: E402
     base_layout,
     severity_badge,
 )
+from drg.data.context_panel import SnapshotCache, build_panel  # noqa: E402
 from drg.data.external_apis import fetch_context_snapshot  # noqa: E402
 from drg.simulation.electrification import (  # noqa: E402
     EVConfig,
     HeatPumpConfig,
     apply_scenario,
 )
+from drg.streaming import (  # noqa: E402
+    REPLAY_LABEL,
+    SPEED_CHOICES,
+    ReplaySession,
+    StreamingReplayEngine,
+)
+from drg.status import STATUS_FILE, read_status  # noqa: E402
 from drg.stress.detection import (  # noqa: E402
     compute_thresholds,
     detect_stress,
@@ -56,6 +81,7 @@ from drg.stress.detection import (  # noqa: E402
     stress_events,
     stress_summary,
 )
+from drg.stress.severity import ALERT_FORECAST, ALERT_LABELS, SeverityBands, classify_severity  # noqa: E402
 
 st.set_page_config(
     page_title="Dynamic Resilient Grid",
@@ -115,16 +141,24 @@ def load_report(name: str):
     return pd.read_parquet(path)
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_resource(show_spinner=False)
+def _context_cache(ttl_seconds: float) -> SnapshotCache:
+    return SnapshotCache(ttl_seconds)
+
+
 def live_context() -> dict:
+    """Live snapshot, refetched on the configured interval; last good one kept on failure (DRG-154)."""
     cfg = get_cfg()
-    return fetch_context_snapshot(
-        float(cfg.external["latitude"]),
-        float(cfg.external["longitude"]),
-        api_key=cfg.openweather_key,
-        carbon_base_url=cfg.carbon_base_url,
-        region_id=int(cfg.external.get("region_id", 13)),
-        cache_dir=cfg.paths.external_dir,
+    cache = _context_cache(float(cfg.external.get("context_cache_minutes", 15)) * 60.0)
+    return cache.get(
+        lambda: fetch_context_snapshot(
+            float(cfg.external["latitude"]),
+            float(cfg.external["longitude"]),
+            api_key=cfg.openweather_key,
+            carbon_base_url=cfg.carbon_base_url,
+            region_id=int(cfg.external.get("region_id", 13)),
+            cache_dir=cfg.paths.external_dir,
+        )
     )
 
 
@@ -141,6 +175,11 @@ demand = load_demand()
 
 st.sidebar.title("⚡ Dynamic Resilient Grid")
 st.sidebar.caption(f"v{__version__} · AI-driven electrification stress analysis")
+st.sidebar.warning(
+    "**Replay mode.** The operational view replays historical data; nothing on this "
+    "dashboard is a live network feed.",
+    icon="⏯️",
+)
 
 if demand.empty:
     st.title("Dynamic Resilient Grid")
@@ -165,39 +204,29 @@ window_days = st.sidebar.slider("Scenario window (days)", 30, 365, 120, 15)
 st.sidebar.divider()
 
 ctx = live_context()
-weather, carbon = ctx.get("weather", {}), ctx.get("carbon_intensity", {})
 st.sidebar.subheader("Live context")
-temp = weather.get("temperature_c")
-st.sidebar.metric(
-    "Temperature",
-    f"{temp:.1f} °C" if temp is not None else "n/a",
-    help=f"source: {weather.get('source', 'n/a')}",
-)
-ci = carbon.get("regional_forecast_gco2_kwh") or carbon.get("national_forecast_gco2_kwh")
-st.sidebar.metric(
-    "Carbon intensity",
-    f"{ci:.0f} gCO₂/kWh" if ci else "n/a",
-    help=f"{carbon.get('region', 'GB')} · source: {carbon.get('source', 'n/a')}",
-)
+for feed in build_panel(ctx, stale_after_minutes=float(cfg.external.get("stale_after_minutes", 60))):
+    shown = "n/a" if feed.value is None else f"{feed.value:,.1f} {feed.unit}"
+    st.sidebar.metric(feed.name, shown, feed.badge, delta_color="off")
+    st.sidebar.caption(feed.label)
 st.sidebar.caption("Sources: Open-Meteo / OpenWeatherMap · National Grid ESO Carbon Intensity API")
 
 
 # ===========================================================================
 # header KPIs
 # ===========================================================================
-@st.cache_data(show_spinner=False)
-def site_series(days: int) -> pd.DataFrame:
-    return demand[demand["neighbourhood_id"] == site].sort_values("timestamp")
-
-
-site_demand = site_series(window_days)
+site_demand = demand[demand["neighbourhood_id"] == site].sort_values("timestamp")
 thresholds = load_thresholds_dict()
 threshold = thresholds[site].primary_kwh if site in thresholds else float("nan")
 flagged_hist = detect_stress(site_demand, thresholds)
 
 st.title("Dynamic Resilient Grid")
+# data-freshness banner: icon and words, not colour alone (DRG-211)
+_level, _icon, _text = banner_for(read_status(get_cfg().paths.report_dir / STATUS_FILE))
+getattr(st, _level)(_text, icon=_icon)
 st.caption(
-    f"{site} · {int(site_demand['n_households'].iloc[0])} households · "
+    f"{site} · "
+    f"{int(site_demand.get('n_households_registered', site_demand['n_households']).max())} households · "
     f"{site_demand['timestamp'].min():%b %Y} – {site_demand['timestamp'].max():%b %Y} · "
     f"data source: {site_demand.get('source', pd.Series(['n/a'])).iloc[0]}"
 )

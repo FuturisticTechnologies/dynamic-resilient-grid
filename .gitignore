@@ -21,3 +21,11 @@ artifacts/reports/*
 http_cache.sqlite
 mlruns/
 .ruff_cache/
+
+# licensed smart-meter extracts must never be committed (DRG-168)
+*LCL*
+*lcl_*
+*smartmeter*
+*smart_meter*
+data/**/*.csv
+data/**/*.parquet

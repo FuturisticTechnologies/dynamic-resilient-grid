@@ -60,6 +60,13 @@ def _session(cache_path: Path | None = None, cache_hours: int = 6) -> requests.S
     return sess
 
 
+def _live_session() -> requests.Session:
+    """A session that never reads the disk cache, for values that must be current."""
+    sess = requests.Session()
+    sess.headers.update({"User-Agent": _USER_AGENT, "Accept": "application/json"})
+    return sess
+
+
 @retry(
     reraise=True,
     stop=stop_after_attempt(4),
@@ -102,7 +109,7 @@ class CarbonIntensityClient:
             "source": "carbon-intensity-api",
         }
         try:
-            national = _get_json(self.session, f"{self.base_url}/intensity")
+            national = _get_json(_live_session(), f"{self.base_url}/intensity")
             entry = national["data"][0]
             out["national_forecast_gco2_kwh"] = entry["intensity"].get("forecast")
             out["national_actual_gco2_kwh"] = entry["intensity"].get("actual")
@@ -115,7 +122,7 @@ class CarbonIntensityClient:
             out["error"] = str(exc)
 
         try:
-            regional = _get_json(self.session, f"{self.base_url}/regional/regionid/{self.region_id}")
+            regional = _get_json(_live_session(), f"{self.base_url}/regional/regionid/{self.region_id}")
             rdata = regional["data"][0]
             period = rdata["data"][0]
             out["region"] = rdata.get("shortname")
@@ -124,6 +131,7 @@ class CarbonIntensityClient:
             out["generation_mix"] = {g["fuel"]: g["perc"] for g in period.get("generationmix", [])}
         except Exception as exc:
             log.warning("carbon intensity (regional) unavailable: %s", exc)
+            out["regional_source"] = "unavailable"
         return out
 
     # ------------------------------------------------------------ historical
@@ -276,7 +284,7 @@ class WeatherClient:
         if self.api_key:
             try:
                 payload = _get_json(
-                    self.session,
+                    _live_session(),
                     self.OWM_CURRENT,
                     {
                         "lat": self.latitude,
@@ -300,7 +308,7 @@ class WeatherClient:
 
         try:
             payload = _get_json(
-                self.session,
+                _live_session(),
                 self.OM_FORECAST,
                 {
                     "latitude": self.latitude,
@@ -410,10 +418,12 @@ def build_temperature_series(
     resampled = hourly.reindex(hourly.index.union(index)).interpolate("time").reindex(index)
     frame["temperature_c"] = resampled.to_numpy().round(2)
     frame["source"] = "open-meteo-era5"
-    if frame["temperature_c"].isna().any():
-        fill = synthetic_temperature(index, seed=seed)
-        frame["temperature_c"] = frame["temperature_c"].fillna(pd.Series(fill.to_numpy()))
-        frame.loc[frame["temperature_c"].isna(), "source"] = "synthetic"
+    gaps = frame["temperature_c"].isna()
+    if gaps.any():
+        # tag the filled rows before filling, or they keep the ERA5 label
+        fill = synthetic_temperature(index, seed=seed).to_numpy()
+        frame.loc[gaps, "temperature_c"] = fill[gaps.to_numpy()]
+        frame.loc[gaps, "source"] = "synthetic"
     return frame
 
 
