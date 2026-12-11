@@ -607,3 +607,41 @@ DynamicResilientGrid/
 
 MIT for the code. The Low Carbon London dataset remains under the UK Data Service End User Licence;
 Open-Meteo and the National Grid ESO Carbon Intensity API have their own terms.
+
+# DRG Azure infrastructure
+
+Bicep templates for the DRG environment. Target resource group: `rg-drg-<env>`, region `uksouth`.
+
+## Layout
+
+- `main.bicep`: entry point. Composes the modules below.
+- `modules/`: monitoring, storage, keyvault, registry, containerapps, machinelearning.
+- `parameters/<env>.json`: one parameter file per environment (`dev`, `test`, `prod`).
+- `bicepconfig.json`: lint rules.
+
+## Check a change locally
+
+```powershell
+az bicep build --file infra/azure/main.bicep
+az deployment group validate -g rg-drg-dev -f infra/azure/main.bicep -p infra/azure/parameters/dev.json
+az deployment group what-if -g rg-drg-dev -f infra/azure/main.bicep -p infra/azure/parameters/dev.json
+```
+
+Run `what-if` twice with no changes in between. The second run should report no changes. This is the idempotency check for DRG-165.
+
+## Pull requests
+
+Any PR that touches `infra/` runs the `infra what-if` workflow. The result is posted as a PR comment. Review it before merging.
+
+## Deploys
+
+`deploy-azure.yml` deploys on push to `main`, or manually via workflow dispatch with a chosen environment. It selects `parameters/<environment>.json` automatically.
+
+## Secrets
+
+- `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`: OIDC login, set per GitHub environment.
+- `DRG_OPENWEATHER_API_KEY`: optional. Leave empty to use the key-free Open-Meteo fallback.
+
+## Outputs
+
+The template outputs (API URL, dashboard URL, registry, storage account, Key Vault, managed identity client ID, App Insights connection string, ML workspace) are read by the deploy workflow and by downstream pipelines.
