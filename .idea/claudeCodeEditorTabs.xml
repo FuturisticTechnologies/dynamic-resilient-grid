@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="ClaudeCodeEditorTabs">
+    <option name="activeSessionId" value="35de6eef-286e-4227-a1a9-feb00d68225d" />
+    <option name="openSessionIds">
+      <list>
+        <option value="35de6eef-286e-4227-a1a9-feb00d68225d" />
+      </list>
+    </option>
     <option name="sessionPaths">
       <map>
         <entry key="1c7b68ce-8723-408e-a1b6-77b2a20ad439" value="/sessions/ff2dab27-2ab8-48dd-b51c-c9b4f3695c5c" />
+        <entry key="2dd4e75d-1f70-44d6-b9a2-a51bb24a9e47" value="/sessions/9917123a-a719-42e6-8e86-646b79636f1f" />
+        <entry key="35de6eef-286e-4227-a1a9-feb00d68225d" value="/sessions/41d8433e-6fc9-482a-adf5-7c08ff3d014a" />
       </map>
     </option>
     <option name="sessionTitles">
       <map>
         <entry key="1c7b68ce-8723-408e-a1b6-77b2a20ad439" value="DRG-144 deterministic household branch" />
+        <entry key="2dd4e75d-1f70-44d6-b9a2-a51bb24a9e47" value="WORKLOG.csv date fix for DRG-97" />
+        <entry key="35de6eef-286e-4227-a1a9-feb00d68225d" value="Remote main branch commit removal" />
+        <entry key="d514e73e-124a-46ab-b3c8-09f2164c5e64" value="/data-analyst Please do the commits between 30th J" />
       </map>
     </option>
   </component>
