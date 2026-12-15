@@ -52,9 +52,19 @@ def _storage_options() -> dict[str, Any]:
     return opts
 
 
+def _is_working_area(path: Path) -> bool:
+    """Household-level working files are allowed only under data/raw and data/interim (git-ignored)."""
+    parts = {p.lower() for p in path.parts}
+    return "interim" in parts or "raw" in parts
+
+
 def write_table(df: pd.DataFrame, path: str | Path, *, index: bool = False) -> Path:
     """Write a DataFrame to parquet (preferred) or CSV based on suffix."""
     path = Path(path)
+    if not _is_working_area(path):
+        from drg.data.output_guard import assert_no_household_columns  # late: drg.data imports this module
+
+        assert_no_household_columns(df, path)
     ensure_parent(path)
     kwargs: dict[str, Any] = {}
     if _is_remote(path):
