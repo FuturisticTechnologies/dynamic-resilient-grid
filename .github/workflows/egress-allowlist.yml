@@ -1,0 +1,28 @@
+name: Egress allow-list
+
+# Keeps the outbound allow-list in step with the hosts the code calls (DRG-238).
+on:
+  pull_request:
+    paths:
+      - "infra/azure/egress-allowlist.json"
+      - "infra/azure/modules/firewall.bicep"
+      - "src/**"
+      - "configs/**"
+      - "scripts/check_egress_allowlist.py"
+      - ".github/workflows/egress-allowlist.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  allowlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check every external host has an allow-list entry
+        run: python scripts/check_egress_allowlist.py
