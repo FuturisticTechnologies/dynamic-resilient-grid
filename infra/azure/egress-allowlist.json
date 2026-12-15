@@ -1,0 +1,22 @@
+{
+  "_comment": "DRG-238. The only external destinations DRG containers and AML jobs may reach. Anything not listed is denied by Azure Firewall and logged. Changes need DevOps review (CODEOWNERS: /infra/). Add an entry in the same change as the code that needs it.",
+  "allow": [
+    { "fqdn": "api.open-meteo.com", "source": "app", "purpose": "Weather forecast feed (DRG-41)" },
+    { "fqdn": "archive-api.open-meteo.com", "source": "app", "purpose": "Historical weather archive (DRG-41)" },
+    { "fqdn": "api.carbonintensity.org.uk", "source": "app", "purpose": "National Grid ESO Carbon Intensity API (DRG-86)" },
+    { "fqdn": "api.openweathermap.org", "source": "app", "purpose": "OpenWeatherMap live weather feed" },
+    { "fqdn": "*.azurecr.io", "source": "platform", "purpose": "Container registry: image pulls" },
+    { "fqdn": "*.blob.core.windows.net", "source": "platform", "purpose": "Storage: evidence archive and artefacts" },
+    { "fqdn": "*.vault.azure.net", "source": "platform", "purpose": "Key Vault: secrets via managed identity" },
+    { "fqdn": "*.monitor.azure.com", "source": "platform", "purpose": "Azure Monitor metrics" },
+    { "fqdn": "*.ods.opinsights.azure.com", "source": "platform", "purpose": "Log Analytics ingestion" },
+    { "fqdn": "*.applicationinsights.azure.com", "source": "platform", "purpose": "Application Insights telemetry" },
+    { "fqdn": "mcr.microsoft.com", "source": "platform", "purpose": "Container Apps platform images (needed when routed through a firewall)" },
+    { "fqdn": "*.data.mcr.microsoft.com", "source": "platform", "purpose": "Container Apps platform image layers" },
+    { "fqdn": "pypi.org", "source": "build", "purpose": "Python package index at image build time" },
+    { "fqdn": "files.pythonhosted.org", "source": "build", "purpose": "Python package downloads at image build time" }
+  ],
+  "ignored_hosts": [
+    { "host": "openweathermap.org", "reason": "Documentation link in code or config, not a request target" }
+  ]
+}
