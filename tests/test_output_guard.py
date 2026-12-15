@@ -12,3 +12,52 @@ def test_identifier_spellings_are_all_caught():
 
 def test_aggregate_columns_are_not_flagged():
     assert household_columns(["neighbourhood_id", "timestamp", "n_households_reporting"]) == []
+
+
+def _demand(counts):
+    import pandas as pd
+
+    return pd.DataFrame(
+        {
+            "neighbourhood_id": "N1",
+            "timestamp": pd.date_range("2025-01-01", periods=len(counts), freq="30min"),
+            "demand_kwh": [5.0] * len(counts),
+            "n_households_reporting": counts,
+        }
+    )
+
+
+def test_value_below_the_minimum_is_suppressed_not_shown():
+    from drg.data.output_guard import suppress_small_counts
+
+    out = suppress_small_counts(_demand([3, 10, 25]))
+    assert out["demand_kwh"].isna().tolist() == [True, False, False]
+    assert out["suppressed"].tolist() == [True, False, False]
+
+
+def test_table_without_a_household_count_is_left_alone():
+    import pandas as pd
+
+    from drg.data.output_guard import suppress_small_counts
+
+    table = pd.DataFrame({"hour": [1, 2], "kwh": [1.0, 2.0]})
+    assert suppress_small_counts(table) is table
+
+
+def test_household_column_stops_the_write():
+    import pytest
+
+    from drg.data.output_guard import HouseholdDataLeak, guard_table
+
+    with pytest.raises(HouseholdDataLeak, match="household_id"):
+        guard_table(_demand([20, 20]).assign(household_id="h1"), "interim.parquet")
+
+
+def test_payload_with_a_nested_household_key_is_refused():
+    import pytest
+
+    from drg.data.output_guard import HouseholdDataLeak, assert_payload_aggregate
+
+    assert_payload_aggregate({"ticks": [{"neighbourhood_id": "N1", "kwh": 1.0}]})
+    with pytest.raises(HouseholdDataLeak):
+        assert_payload_aggregate({"ticks": [{"LCLid": "MAC000002"}]}, "/forecast")
