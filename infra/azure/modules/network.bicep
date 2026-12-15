@@ -1,5 +1,6 @@
-// Virtual network for the DRG workload (DRG-193).
-// Container Apps run in the delegated subnet; private endpoints sit in their own subnet.
+// Virtual network for the DRG workload (DRG-193, DRG-238).
+// Container Apps run in the delegated subnet, which sends all outbound traffic
+// through Azure Firewall; private endpoints sit in their own subnet.
 
 @description('Azure region for the network.')
 param location string
@@ -8,6 +9,8 @@ param tags object
 param baseName string
 @description('Address space of the workload virtual network.')
 param addressPrefix string = '10.40.0.0/16'
+@description('Private IP of the Azure Firewall. Azure gives the first usable address in AzureFirewallSubnet to the firewall, so this is fixed.')
+param firewallPrivateIp string = '10.40.3.4'
 
 resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
   name: 'vnet-${baseName}'
@@ -22,12 +25,36 @@ resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
   }
 }
 
+// Default route for the Container Apps subnet: every outbound packet goes to
+// the firewall, which allows only the destinations in egress-allowlist.json (DRG-238).
+resource egressRoute 'Microsoft.Network/routeTables@2023-09-01' = {
+  name: 'rt-${baseName}-egress'
+  location: location
+  tags: tags
+  properties: {
+    disableBgpRoutePropagation: true
+    routes: [
+      {
+        name: 'default-via-firewall'
+        properties: {
+          addressPrefix: '0.0.0.0/0'
+          nextHopType: 'VirtualAppliance'
+          nextHopIpAddress: firewallPrivateIp
+        }
+      }
+    ]
+  }
+}
+
 // Container Apps environment subnet: /23 minimum, delegated to the Container Apps service.
 resource acaSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
   parent: vnet
   name: 'snet-aca'
   properties: {
     addressPrefix: '10.40.0.0/23'
+    routeTable: {
+      id: egressRoute.id
+    }
     delegations: [
       {
         name: 'aca-delegation'
@@ -49,6 +76,18 @@ resource peSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
   }
   dependsOn: [
     acaSubnet
+  ]
+}
+
+// Azure Firewall subnet: the name is fixed by Azure, and it must be /26 or larger.
+resource firewallSubnet 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' = {
+  parent: vnet
+  name: 'AzureFirewallSubnet'
+  properties: {
+    addressPrefix: '10.40.3.0/26'
+  }
+  dependsOn: [
+    peSubnet
   ]
 }
 
@@ -80,6 +119,7 @@ resource zoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-0
 output vnetId string = vnet.id
 output acaSubnetId string = acaSubnet.id
 output peSubnetId string = peSubnet.id
+output firewallSubnetId string = firewallSubnet.id
 output blobZoneId string = privateZones[0].id
 output vaultZoneId string = privateZones[1].id
 output acrZoneId string = privateZones[2].id
