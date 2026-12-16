@@ -82,3 +82,17 @@ def test_write_table_allows_household_level_files_in_the_interim_area(tmp_path):
 
     path = write_table(pd.DataFrame({"household_id": ["h1"], "kwh": [1.0]}), tmp_path / "interim" / "x.csv")
     assert path.exists()
+
+
+def test_report_table_is_suppressed_and_household_columns_are_refused(tmp_path):
+    import pandas as pd
+    import pytest
+
+    from drg.analysis.report_io import write_report_table
+    from drg.data.output_guard import HouseholdDataLeak
+
+    path = write_report_table(_demand([4, 30]), tmp_path, "demand")
+    written = pd.read_csv(path)
+    assert written["demand_kwh"].isna().tolist() == [True, False]
+    with pytest.raises(HouseholdDataLeak):
+        write_report_table(_demand([30]).assign(LCLid="MAC1"), tmp_path, "bad")

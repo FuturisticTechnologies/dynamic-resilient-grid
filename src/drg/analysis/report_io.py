@@ -12,6 +12,8 @@ from typing import Any
 
 import pandas as pd
 
+from drg.data.output_guard import guard_table
+
 
 def data_period(frame: pd.DataFrame, timestamp_col: str = "timestamp") -> dict[str, str]:
     """First and last calendar date present in ``frame``."""
@@ -24,6 +26,7 @@ def data_period(frame: pd.DataFrame, timestamp_col: str = "timestamp") -> dict[s
 def write_report_table(table: pd.DataFrame, report_dir: str | Path, name: str) -> Path:
     """Write ``table`` as ``<name>.csv`` under ``report_dir`` and return the path."""
     path = Path(report_dir) / f"{name}.csv"
+    table = guard_table(table, path)
     path.parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(path, index=False)
     return path
