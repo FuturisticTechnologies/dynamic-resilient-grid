@@ -61,3 +61,24 @@ def test_payload_with_a_nested_household_key_is_refused():
     assert_payload_aggregate({"ticks": [{"neighbourhood_id": "N1", "kwh": 1.0}]})
     with pytest.raises(HouseholdDataLeak):
         assert_payload_aggregate({"ticks": [{"LCLid": "MAC000002"}]}, "/forecast")
+
+
+def test_write_table_refuses_a_household_column(tmp_path):
+    import pandas as pd
+    import pytest
+
+    from drg.data.output_guard import HouseholdDataLeak
+    from drg.utils.io import write_table
+
+    with pytest.raises(HouseholdDataLeak):
+        write_table(pd.DataFrame({"household_id": ["h1"], "kwh": [1.0]}), tmp_path / "out.csv")
+    assert not (tmp_path / "out.csv").exists()
+
+
+def test_write_table_allows_household_level_files_in_the_interim_area(tmp_path):
+    import pandas as pd
+
+    from drg.utils.io import write_table
+
+    path = write_table(pd.DataFrame({"household_id": ["h1"], "kwh": [1.0]}), tmp_path / "interim" / "x.csv")
+    assert path.exists()
