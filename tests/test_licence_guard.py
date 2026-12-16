@@ -6,7 +6,9 @@ import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("check_licensed_data", ROOT / "scripts" / "check_licensed_data.py")
+_spec = importlib.util.spec_from_file_location(
+    "check_licensed_data", ROOT / "scripts" / "check_licensed_data.py"
+)
 guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
@@ -33,3 +35,13 @@ def test_dockerignore_keeps_data_and_logs_out_of_images():
     lines = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
     assert "data/" in lines
     assert "logs/" in lines
+
+
+def test_any_file_under_the_raw_or_interim_area_is_blocked():
+    assert guard.violations(Path("data/raw/readings.parquet"))
+    assert guard.violations(Path("data/interim/households.csv"))
+
+
+def test_gitkeep_placeholders_in_the_working_areas_are_allowed():
+    assert guard.violations(Path("data/raw/.gitkeep")) == []
+    assert guard.violations(Path("data/interim/.gitkeep")) == []
