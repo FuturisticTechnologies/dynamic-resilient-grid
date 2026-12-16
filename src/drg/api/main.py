@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 from drg import __version__
 from drg.config import get_config
 from drg.data.external_apis import fetch_context_snapshot
+from drg.data.output_guard import assert_payload_aggregate
 from drg.models.registry import ModelBundle, load_best
 from drg.simulation.electrification import EVConfig, HeatPumpConfig, apply_scenario
 from drg.status import STATUS_FILE, read_status
@@ -277,13 +278,16 @@ def forecast(
     )
     ticks = [t.to_dict() for t in engine.stream(n=steps)]
     stressed = [t for t in ticks if t["is_stress"] or t["forecast_is_stress"]]
-    return {
-        "neighbourhood_id": nid,
-        "model": _bundle().name,
-        "threshold_kwh": ticks[0]["threshold_kwh"] if ticks else None,
-        "n_alerts": len(stressed),
-        "ticks": ticks,
-    }
+    return assert_payload_aggregate(
+        {
+            "neighbourhood_id": nid,
+            "model": _bundle().name,
+            "threshold_kwh": ticks[0]["threshold_kwh"] if ticks else None,
+            "n_alerts": len(stressed),
+            "ticks": ticks,
+        },
+        "/forecast",
+    )
 
 
 @app.get("/stress")
@@ -296,11 +300,14 @@ def stress(neighbourhood_id: str | None = Query(None)) -> dict[str, Any]:
     flagged = detect_stress(demand, _thresholds())
     events = stress_events(flagged, min_periods=int(cfg.stress.get("min_event_periods", 2)))
     summary = stress_summary(flagged, events)
-    return {
-        "summary": summary.to_dict(orient="records"),
-        "recent_events": events.tail(20).astype({"start": str, "end": str}).to_dict(orient="records"),
-        "n_events": int(len(events)),
-    }
+    return assert_payload_aggregate(
+        {
+            "summary": summary.to_dict(orient="records"),
+            "recent_events": events.tail(20).astype({"start": str, "end": str}).to_dict(orient="records"),
+            "n_events": int(len(events)),
+        },
+        "/stress",
+    )
 
 
 @app.post("/scenario", response_model=ScenarioResponse)

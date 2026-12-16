@@ -18,10 +18,14 @@ HEADER_MARKERS = ("lclid", "stdortou", "kwh/hh")
 DATA_SUFFIXES = {".csv", ".tsv", ".txt", ".dat", ".parquet", ".gz", ".zip", ".xlsx"}
 SCANNED_SUFFIXES = {".csv", ".tsv", ".txt", ".dat"}
 EXEMPT = {"scripts/check_licensed_data.py"}
+# nothing under these folders is ever committed, whatever it is called (DRG-146, AC-16)
+WORKING_AREAS = ("data/raw/", "data/interim/")
 
 
 def violations(path: Path) -> list[str]:
     name = path.name.lower()
+    if path.as_posix().lower().startswith(WORKING_AREAS) and name != ".gitkeep":
+        return [f"{path}: raw and household-level working files are never committed"]
     if path.suffix.lower() in DATA_SUFFIXES and any(fnmatch.fnmatch(name, p) for p in NAME_PATTERNS):
         return [f"{path}: filename looks like licensed smart-meter data"]
     if path.suffix.lower() not in SCANNED_SUFFIXES or not path.is_file():
