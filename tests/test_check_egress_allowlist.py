@@ -41,3 +41,44 @@ def test_covered_matches_exact_and_wildcard(checker, host, fqdn):
 )
 def test_covered_rejects_lookalikes_and_bare_apex(checker, host, fqdn):
     assert not checker.covered(host, fqdn)
+
+
+def _write_tree(root: Path, allowlist: dict, source: str) -> None:
+    (root / "infra" / "azure").mkdir(parents=True)
+    (root / "infra" / "azure" / "egress-allowlist.json").write_text(
+        __import__("json").dumps(allowlist), encoding="utf-8"
+    )
+    (root / "src").mkdir()
+    (root / "src" / "client.py").write_text(source, encoding="utf-8")
+
+
+@pytest.fixture
+def tree(checker, tmp_path, monkeypatch):
+    monkeypatch.setattr(checker, "ROOT", tmp_path)
+    monkeypatch.setattr(checker, "ALLOWLIST", tmp_path / "infra" / "azure" / "egress-allowlist.json")
+    return tmp_path
+
+
+def _allow(*fqdns):
+    return {"allow": [{"fqdn": f, "source": "app", "purpose": "test"} for f in fqdns]}
+
+
+def test_main_passes_when_every_called_host_is_listed(checker, tree, capsys):
+    _write_tree(tree, _allow("api.open-meteo.com"), 'URL = "https://api.open-meteo.com/v1"\n')
+    assert checker.main() == 0
+    assert "OK: 1 external host(s)" in capsys.readouterr().out
+
+
+def test_main_fails_on_a_host_missing_from_the_allow_list(checker, tree, capsys):
+    _write_tree(tree, _allow("api.open-meteo.com"), 'URL = "https://api.example.org/x"\n')
+    assert checker.main() == 1
+    out = capsys.readouterr().out
+    assert "error: api.example.org is called at" in out
+    assert "client.py:1" in out
+
+
+def test_main_ignores_hosts_listed_as_documentation(checker, tree):
+    allow = _allow("api.open-meteo.com")
+    allow["ignored_hosts"] = [{"host": "docs.example.org", "reason": "link in a comment"}]
+    _write_tree(tree, allow, '# see https://docs.example.org/guide\n')
+    assert checker.main() == 0
