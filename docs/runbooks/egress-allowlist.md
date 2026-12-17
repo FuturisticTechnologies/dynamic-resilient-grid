@@ -65,6 +65,17 @@ AZFWApplicationRule
 The blocked-request alert (`alert-drg-egress-denied`) should also fire within about
 five minutes. Its default threshold is any denial.
 
+## Running the drift check and its tests
+
+Run both before opening a PR that touches `src/`, `configs/` or the allow-list:
+
+```
+python scripts/check_egress_allowlist.py
+python -m pytest tests/test_check_egress_allowlist.py -q
+```
+
+The first fails if code calls an https host that the allow-list does not cover. The second covers the matching rule (exact and wildcard, including lookalike hosts) and the pass and fail paths of the check, on a temporary tree, so it never reads the real allow-list.
+
 ## Responding to the alert
 
 1. Open the denial in the query above and read the `Fqdn` and `SourceIp`.
