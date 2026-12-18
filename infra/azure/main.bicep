@@ -221,6 +221,18 @@ module network 'modules/network.bicep' = if (networkIsolation) {
   }
 }
 
+// outbound allow-list: Azure Firewall in front of the Container Apps subnet (DRG-238)
+module firewall 'modules/firewall.bicep' = if (networkIsolation) {
+  name: 'firewall'
+  params: {
+    location: location
+    tags: tags
+    baseName: baseName
+    firewallSubnetId: network!.outputs.firewallSubnetId
+    workspaceId: monitoring.outputs.workspaceId
+  }
+}
+
 module blobEndpoint 'modules/private-endpoint.bicep' = if (networkIsolation) {
   name: 'pe-storage'
   params: {
@@ -303,6 +315,16 @@ module frontDoorRoutes 'modules/frontdoor-routes.bicep' = {
 // ---------------------------------------------------------------------------
 // nightly job alerts: failure, missed run, overrun (DRG-171)
 // ---------------------------------------------------------------------------
+module egressAlerts 'modules/egress-alerts.bicep' = if (networkIsolation) {
+  name: 'egress-alerts'
+  params: {
+    location: location
+    tags: tags
+    workspaceId: monitoring.outputs.workspaceId
+    actionGroupId: jobAlerts.outputs.actionGroupId
+  }
+}
+
 module jobAlerts 'modules/job-alerts.bicep' = {
   name: 'job-alerts'
   params: {
